@@ -1,50 +1,53 @@
-"use client"
+"use client";
 
-import { useRouter } from "next/navigation"
-import { useUser } from "@clerk/nextjs"
-import { motion } from "framer-motion"
-import { ArrowRight } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
+import { ArrowRight } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
 
 export default function OnboardingPage() {
-  const router = useRouter()
-  const { user, isLoaded, isSignedIn } = useUser()
-  const [step, setStep] = useState(1)
-  const [preferredName, setPreferredName] = useState("")
-  const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null)
+  const router = useRouter();
+  const { data: session, status } = useSession();
+
+  const [step, setStep] = useState(1);
+  const [preferredName, setPreferredName] = useState("");
+  const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
 
   const avatars = [
     { id: "adam", name: "Adam", emoji: "👨" },
     { id: "amina", name: "Amina", emoji: "👩" },
     { id: "omar", name: "Omar", emoji: "🧔" },
     { id: "zara", name: "Zara", emoji: "👱‍♀️" },
-  ]
+  ];
 
+  // 🔐 Redirect if not logged in
   useEffect(() => {
-    if (isLoaded && !isSignedIn) {
-      router.push("/sign-in")
+    if (status === "unauthenticated") {
+      router.push("/sign-in");
     }
-    
-    if (user?.firstName) {
-      setPreferredName(user.firstName || "")
-    }
-  }, [isLoaded, isSignedIn, router, user])
+  }, [status, router]);
 
-  const handleComplete = async () => {
-    localStorage.setItem("onboardingComplete", "true")
-    localStorage.setItem("userName", preferredName)
-    localStorage.setItem("selectedAvatar", selectedAvatar || "")
-    
-    try {
-      await user?.update({
-        firstName: preferredName,
-      })
-    } catch (error) {
-      console.error("Error updating user:", error)
+  // 🔤 Prefill name from session (name or email username)
+  useEffect(() => {
+    const sessionName =
+      (session?.user?.name as string | undefined) ||
+      session?.user?.email?.split("@")[0] ||
+      "";
+
+    if (sessionName && !preferredName) {
+      setPreferredName(sessionName);
     }
-    
-    router.push("/dashboard")
-  }
+  }, [session, preferredName]);
+
+  const handleComplete = () => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("onboardingComplete", "true");
+      localStorage.setItem("userName", preferredName);
+      localStorage.setItem("selectedAvatar", selectedAvatar || "");
+    }
+    router.push("/dashboard");
+  };
 
   const SubtleGradient = () => (
     <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
@@ -52,14 +55,17 @@ export default function OnboardingPage() {
       <div className="absolute -top-1/2 -left-1/4 w-[600px] h-[600px] bg-primary-100/20 rounded-full blur-3xl"></div>
       <div className="absolute -bottom-1/2 -right-1/4 w-[600px] h-[600px] bg-accent-100/20 rounded-full blur-3xl"></div>
     </div>
-  )
+  );
 
-  if (!isLoaded || !isSignedIn) {
+  // ⏳ Loading state
+  if (status === "loading") {
     return (
       <div className="min-h-screen flex items-center justify-center bg-neutral-50">
-        <div className="text-primary-900 animate-pulse font-semibold">Loading your journey...</div>
+        <div className="text-primary-900 animate-pulse font-semibold">
+          Loading your journey...
+        </div>
       </div>
-    )
+    );
   }
 
   return (
@@ -76,8 +82,12 @@ export default function OnboardingPage() {
           {/* Progress Bar */}
           <div className="mb-10">
             <div className="flex items-center justify-between mb-3">
-              <span className="text-sm font-semibold text-neutral-700">Step {step} of 2</span>
-              <span className="text-sm font-bold text-primary-900">{(step / 2) * 100}%</span>
+              <span className="text-sm font-semibold text-neutral-700">
+                Step {step} of 2
+              </span>
+              <span className="text-sm font-bold text-primary-900">
+                {(step / 2) * 100}%
+              </span>
             </div>
             <div className="relative h-3 bg-neutral-100 rounded-full overflow-hidden shadow-inner">
               <motion.div
@@ -90,9 +100,10 @@ export default function OnboardingPage() {
             </div>
           </div>
 
-          {/* Step 1: Name */}
+          {/* STEP 1: Name */}
           {step === 1 && (
             <motion.div
+              key="step-1"
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 20 }}
@@ -111,11 +122,15 @@ export default function OnboardingPage() {
                 <h2 className="text-4xl font-semibold text-neutral-900 mb-3 tracking-tight">
                   Welcome to AI Mirror
                 </h2>
-                <p className="text-lg text-neutral-600">What should we call you?</p>
+                <p className="text-lg text-neutral-600">
+                  What should we call you?
+                </p>
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-semibold text-neutral-700">Your Name</label>
+                <label className="text-sm font-semibold text-neutral-700">
+                  Your Name
+                </label>
                 <input
                   type="text"
                   value={preferredName}
@@ -137,9 +152,10 @@ export default function OnboardingPage() {
             </motion.div>
           )}
 
-          {/* Step 2: Avatar Selection */}
+          {/* STEP 2: Avatar Selection */}
           {step === 2 && (
             <motion.div
+              key="step-2"
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 20 }}
@@ -158,7 +174,9 @@ export default function OnboardingPage() {
                 <h2 className="text-4xl font-semibold text-neutral-900 mb-3 tracking-tight">
                   Choose Your AI Companion
                 </h2>
-                <p className="text-lg text-neutral-600">Select a voice that resonates with you</p>
+                <p className="text-lg text-neutral-600">
+                  Select a voice that resonates with you
+                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-5">
@@ -181,13 +199,25 @@ export default function OnboardingPage() {
                         animate={{ scale: 1 }}
                         className="absolute -top-2 -right-2 w-8 h-8 bg-gradient-to-br from-sage-500 to-sage-700 rounded-full flex items-center justify-center shadow-lg"
                       >
-                        <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                        <svg
+                          className="w-5 h-5 text-white"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={3}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M5 13l4 4L19 7"
+                          />
                         </svg>
                       </motion.div>
                     )}
                     <div className="text-6xl mb-4">{avatar.emoji}</div>
-                    <div className="text-base font-semibold text-neutral-900">{avatar.name}</div>
+                    <div className="text-base font-semibold text-neutral-900">
+                      {avatar.name}
+                    </div>
                   </motion.button>
                 ))}
               </div>
@@ -213,5 +243,5 @@ export default function OnboardingPage() {
         </div>
       </motion.div>
     </div>
-  )
+  );
 }
