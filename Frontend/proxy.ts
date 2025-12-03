@@ -1,27 +1,17 @@
-import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
-import { NextResponse } from 'next/server'
+// proxy.ts
+import { NextRequest, NextResponse } from "next/server";
 
-const isPublicRoute = createRouteMatcher(['/sign-in(.*)', '/sign-up(.*)'])
+// Ab koi Clerk nahi, simple middleware jo sirf request aage bhejta hai
+export default function middleware(_req: NextRequest) {
+  return NextResponse.next();
+}
 
-export default clerkMiddleware(async (auth, req) => {
-  const { userId } = await auth()
-  
-  // If user is signed in and trying to access home page, redirect to dashboard
-  if (userId && req.nextUrl.pathname === '/') {
-    return NextResponse.redirect(new URL('/dashboard', req.url))
-  }
-  
-  // Protect all routes except public ones
-  if (!isPublicRoute(req) && !userId && req.nextUrl.pathname !== '/') {
-    return NextResponse.redirect(new URL('/sign-in', req.url))
-  }
-})
-
+// Matcher: kin routes par yeh middleware chale
 export const config = {
   matcher: [
-    // Skip Next.js internals and all static files, unless found in search params
-    '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
-    // Always run for API routes
-    '/(api|trpc)(.*)',
+    // Next.js internals/static ko skip karo, baqi sab par chale
+    "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
+    // API routes
+    "/(api|trpc)(.*)",
   ],
-}
+};

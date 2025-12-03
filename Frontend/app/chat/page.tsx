@@ -1,65 +1,82 @@
-"use client"
+"use client";
 
-import { useUser, UserButton } from "@clerk/nextjs"
-import { useRouter } from "next/navigation"
-import { useEffect, useState } from "react"
-import { motion, AnimatePresence } from "framer-motion"
-import { Send, ArrowLeft, Brain } from "lucide-react"
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useSession, signOut } from "next-auth/react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Send, ArrowLeft, Brain } from "lucide-react";
 
 interface Message {
-  id: string
-  type: "user" | "ai"
-  content: string
-  timestamp: Date
-  emotion?: string
+  id: string;
+  type: "user" | "ai";
+  content: string;
+  timestamp: Date;
+  emotion?: string;
 }
 
 export default function ChatPage() {
-  const { user, isLoaded, isSignedIn } = useUser()
-  const router = useRouter()
+  const router = useRouter();
+  const { data: session, status } = useSession();
+
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "1",
       type: "ai",
       content: "Hello. I'm here to listen and understand. What's on your mind?",
       timestamp: new Date(),
-      emotion: "calm"
-    }
-  ])
-  const [inputMessage, setInputMessage] = useState("")
+      emotion: "calm",
+    },
+  ]);
+  const [inputMessage, setInputMessage] = useState("");
 
+  // 🔐 Auth guard
   useEffect(() => {
-    if (isLoaded && !isSignedIn) router.push("/sign-in")
-  }, [isLoaded, isSignedIn, router])
+    if (status === "unauthenticated") {
+      router.push("/sign-in");
+    }
+  }, [status, router]);
 
   const handleSend = () => {
-    if (!inputMessage.trim()) return
+    if (!inputMessage.trim()) return;
 
     const newMessage: Message = {
       id: Date.now().toString(),
       type: "user",
       content: inputMessage,
-      timestamp: new Date()
-    }
+      timestamp: new Date(),
+    };
 
-    setMessages([...messages, newMessage])
-    setInputMessage("")
-  }
+    setMessages((prev) => [...prev, newMessage]);
+    setInputMessage("");
+  };
 
-  if (!isLoaded || !isSignedIn) {
+  const handleLogout = async () => {
+    await signOut({ callbackUrl: "/sign-in" });
+  };
+
+  // ⏳ while session loading
+  if (status === "loading") {
     return (
       <div className="min-h-screen flex items-center justify-center bg-neutral-50">
-        <div className="text-primary-900 animate-pulse font-semibold">Loading...</div>
+        <div className="text-primary-900 animate-pulse font-semibold">
+          Loading...
+        </div>
       </div>
-    )
+    );
   }
+
+  const userName =
+    (session?.user?.name as string | undefined) ||
+    session?.user?.email?.split("@")[0] ||
+    "You";
+  const userInitial = userName.charAt(0).toUpperCase();
 
   const SubtleGradient = () => (
     <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
-      <div className="absolute inset-0 bg-gradient-to-br from-primary-50 via-neutral-50 to-sage-50 opacity-40"></div>
-      <div className="absolute -top-1/3 -left-1/3 w-[800px] h-[800px] bg-gradient-radial from-sage-200/20 to-transparent rounded-full blur-3xl"></div>
+      <div className="absolute inset-0 bg-gradient-to-br from-primary-50 via-neutral-50 to-sage-50 opacity-40" />
+      <div className="absolute -top-1/3 -left-1/3 w-[800px] h-[800px] bg-gradient-radial from-sage-200/20 to-transparent rounded-full blur-3xl" />
     </div>
-  )
+  );
 
   return (
     <div className="min-h-screen bg-neutral-50 flex flex-col">
@@ -76,16 +93,35 @@ export default function ChatPage() {
               <ArrowLeft className="w-5 h-5 text-neutral-700" />
             </button>
             <div>
-              <h1 className="text-lg font-semibold text-neutral-900">Text Reflection</h1>
-              <p className="text-xs text-neutral-600">Reflective conversation space</p>
+              <h1 className="text-lg font-semibold text-neutral-900">
+                Text Reflection
+              </h1>
+              <p className="text-xs text-neutral-600">
+                Reflective conversation space
+              </p>
             </div>
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="px-4 py-2 bg-sage-50 border border-sage-200 rounded-xl">
-              <span className="text-sm font-semibold text-sage-800">Active Session</span>
+            <div className="hidden md:flex flex-col items-end mr-2">
+              <span className="text-sm font-semibold text-neutral-900">
+                {userName}
+              </span>
+              {session?.user?.email && (
+                <span className="text-xs text-neutral-500">
+                  {session.user.email}
+                </span>
+              )}
             </div>
-            <UserButton afterSignOutUrl="/" />
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-sage-600 to-sage-500 flex items-center justify-center text-white font-bold text-sm shadow-md">
+              {userInitial}
+            </div>
+            <button
+              onClick={handleLogout}
+              className="px-4 py-2 bg-neutral-100 border border-neutral-300 rounded-xl text-xs font-semibold text-neutral-800 hover:bg-neutral-200 transition-colors"
+            >
+              Logout
+            </button>
           </div>
         </div>
       </header>
@@ -103,37 +139,70 @@ export default function ChatPage() {
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.05 }}
-                  className={`flex ${message.type === "user" ? "justify-end" : "justify-start"}`}
+                  className={`flex ${
+                    message.type === "user"
+                      ? "justify-end"
+                      : "justify-start"
+                  }`}
                 >
-                  <div className={`max-w-[75%] ${message.type === "user" ? "order-2" : "order-1"}`}>
-                    <div className={`flex items-start gap-4 ${message.type === "user" ? "flex-row-reverse" : "flex-row"}`}>
+                  <div
+                    className={`max-w-[75%] ${
+                      message.type === "user" ? "order-2" : "order-1"
+                    }`}
+                  >
+                    <div
+                      className={`flex items-start gap-4 ${
+                        message.type === "user"
+                          ? "flex-row-reverse"
+                          : "flex-row"
+                      }`}
+                    >
                       {/* Avatar */}
-                      <div className={`flex-shrink-0 w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg transition-transform hover:scale-105 ${
-                        message.type === "ai" ? "bg-gradient-to-br from-primary-900 to-primary-700" : "bg-gradient-to-br from-sage-600 to-sage-500"
-                      }`}>
+                      <div
+                        className={`flex-shrink-0 w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg transition-transform hover:scale-105 ${
+                          message.type === "ai"
+                            ? "bg-gradient-to-br from-primary-900 to-primary-700"
+                            : "bg-gradient-to-br from-sage-600 to-sage-500"
+                        }`}
+                      >
                         {message.type === "ai" ? (
                           <Brain className="w-7 h-7 text-white" />
                         ) : (
                           <span className="text-white font-bold text-lg">
-                            {user.firstName?.[0] || user.username?.[0] || "U"}
+                            {userInitial}
                           </span>
                         )}
                       </div>
 
                       {/* Message Bubble */}
                       <div className="flex flex-col gap-2">
-                        <div className={`px-6 py-4 rounded-3xl shadow-md transition-all hover:shadow-lg ${
-                          message.type === "ai" ? "bg-gradient-to-br from-primary-50 to-primary-100 border border-primary-200" : "bg-gradient-to-br from-sage-600 to-sage-500 text-white"
-                        }`}>
-                          <p className="text-sm leading-relaxed">{message.content}</p>
+                        <div
+                          className={`px-6 py-4 rounded-3xl shadow-md transition-all hover:shadow-lg ${
+                            message.type === "ai"
+                              ? "bg-gradient-to-br from-primary-50 to-primary-100 border border-primary-200"
+                              : "bg-gradient-to-br from-sage-600 to-sage-500 text-white"
+                          }`}
+                        >
+                          <p className="text-sm leading-relaxed">
+                            {message.content}
+                          </p>
                           {message.emotion && (
                             <span className="inline-block mt-3 px-4 py-1.5 text-xs font-semibold bg-white/90 backdrop-blur-sm border border-primary-200 rounded-xl text-primary-900 shadow-sm">
                               {message.emotion}
                             </span>
                           )}
                         </div>
-                        <span className={`text-xs text-neutral-500 px-2 ${message.type === "user" ? "text-right" : "text-left"}`}>
-                          {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        <span
+                          className={`text-xs text-neutral-500 px-2 ${
+                            message.type === "user"
+                              ? "text-right"
+                              : "text-left"
+                          }`}
+                        >
+                          {message.timestamp.toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
                         </span>
                       </div>
                     </div>
@@ -150,7 +219,7 @@ export default function ChatPage() {
                 type="text"
                 value={inputMessage}
                 onChange={(e) => setInputMessage(e.target.value)}
-                onKeyPress={(e) => e.key === "Enter" && handleSend()}
+                onKeyDown={(e) => e.key === "Enter" && handleSend()}
                 placeholder="Share your thoughts..."
                 className="flex-1 px-6 py-5 border-2 border-neutral-300 rounded-2xl focus:border-primary-500 focus:ring-4 focus:ring-primary-100 outline-none transition-all text-neutral-900 bg-white shadow-sm placeholder:text-neutral-400"
               />
@@ -162,7 +231,9 @@ export default function ChatPage() {
                 <Send className="w-6 h-6" />
               </button>
             </div>
-            <p className="text-xs text-neutral-500 mt-3 px-2">Press Enter to send • Your conversations are private and secure</p>
+            <p className="text-xs text-neutral-500 mt-3 px-2">
+              Press Enter to send • Your conversations are private and secure
+            </p>
           </div>
         </div>
 
@@ -174,13 +245,19 @@ export default function ChatPage() {
             transition={{ delay: 0.2, duration: 0.5 }}
             className="bg-white/90 backdrop-blur-sm border border-neutral-200 rounded-3xl p-8 shadow-xl"
           >
-            <h3 className="text-xl font-semibold text-neutral-900 mb-8">Session Insights</h3>
+            <h3 className="text-xl font-semibold text-neutral-900 mb-8">
+              Session Insights
+            </h3>
             <div className="space-y-5">
               <div className="p-6 bg-gradient-to-br from-primary-50 to-primary-100 border border-primary-200 rounded-2xl shadow-md">
-                <p className="text-xs font-bold text-neutral-600 mb-3 uppercase tracking-wider">Current Mood</p>
+                <p className="text-xs font-bold text-neutral-600 mb-3 uppercase tracking-wider">
+                  Current Mood
+                </p>
                 <div className="flex items-center gap-3 mb-3">
-                  <div className="w-3 h-3 bg-sage-500 rounded-full animate-pulse shadow-lg"></div>
-                  <p className="text-xl font-bold text-neutral-900">Calm & Reflective</p>
+                  <div className="w-3 h-3 bg-sage-500 rounded-full animate-pulse shadow-lg" />
+                  <p className="text-xl font-bold text-neutral-900">
+                    Calm & Reflective
+                  </p>
                 </div>
                 <div className="w-full bg-neutral-100 rounded-full h-2 overflow-hidden">
                   <motion.div
@@ -188,16 +265,24 @@ export default function ChatPage() {
                     animate={{ width: "85%" }}
                     transition={{ duration: 1, ease: "easeOut" }}
                     className="h-full bg-gradient-to-r from-sage-400 to-sage-600 rounded-full"
-                  ></motion.div>
+                  />
                 </div>
               </div>
               <div className="p-6 bg-gradient-to-br from-accent-50 to-accent-100 border border-accent-200 rounded-2xl shadow-md">
-                <p className="text-xs font-bold text-neutral-600 mb-3 uppercase tracking-wider">Messages Exchanged</p>
-                <p className="text-4xl font-bold text-neutral-900 mb-2">{messages.length}</p>
-                <p className="text-xs text-neutral-600">Keep the conversation flowing</p>
+                <p className="text-xs font-bold text-neutral-600 mb-3 uppercase tracking-wider">
+                  Messages Exchanged
+                </p>
+                <p className="text-4xl font-bold text-neutral-900 mb-2">
+                  {messages.length}
+                </p>
+                <p className="text-xs text-neutral-600">
+                  Keep the conversation flowing
+                </p>
               </div>
               <div className="p-6 bg-gradient-to-br from-sage-50 to-sage-100 border border-sage-200 rounded-2xl shadow-md">
-                <p className="text-xs font-bold text-neutral-600 mb-3 uppercase tracking-wider">Session Duration</p>
+                <p className="text-xs font-bold text-neutral-600 mb-3 uppercase tracking-wider">
+                  Session Duration
+                </p>
                 <p className="text-2xl font-bold text-neutral-900">5m 32s</p>
               </div>
             </div>
@@ -205,5 +290,5 @@ export default function ChatPage() {
         </div>
       </main>
     </div>
-  )
+  );
 }
