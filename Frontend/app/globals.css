@@ -54,6 +54,9 @@
   --color-neutral-700: #44403c;
   --color-neutral-800: #292524;
   --color-neutral-900: #1c1917;
+
+  /* Azure - Custom Light Blue Background */
+  --color-azure: #F0FFFF;
 }
 
 /* Design Tokens */

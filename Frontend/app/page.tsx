@@ -51,17 +51,17 @@ export default function Home() {
       <header className="relative z-50 w-full border-b border-neutral-200/80 bg-white/70 backdrop-blur-xl sticky top-0 shadow-sm">
         <div className="max-w-7xl mx-auto px-8 py-5 flex items-center justify-between">
           <div
-            className="flex items-center gap-4 cursor-pointer"
+            className="flex items-center gap-2 cursor-pointer"
             onClick={() => router.push("/")}
           >
-            <div className="w-11 h-11 bg-gradient-to-br from-primary-900 to-primary-700 rounded-xl flex items-center justify-center shadow-md">
-              <img src="/logo.svg" alt="AI Mirror" className="w-7 h-7" />
+            <div className="flex items-end justify-center flex-shrink-0 pb-0.5 ml-1 mt-1">
+              <img src="/logo2.svg" alt="AI Mirror" className="w-12 h-12 object-contain" />
             </div>
-            <div>
-              <h1 className="text-lg font-semibold text-neutral-900 tracking-tight">
+            <div className="flex flex-col justify-center">
+              <h1 className="text-lg font-semibold text-neutral-900 tracking-tight leading-tight">
                 AI Mirror
               </h1>
-              <p className="text-xs text-neutral-600 font-medium">
+              <p className="text-xs text-neutral-600 font-medium leading-tight">
                 Emotional Wellness Platform
               </p>
             </div>
@@ -88,7 +88,7 @@ export default function Home() {
       {/* Main Content */}
       <main className="flex-1 relative z-10">
         {/* Hero */}
-        <section className="max-w-7xl mx-auto px-8 pt-24 pb-32 text-center">
+        <section className="max-w-7xl mx-auto px-8 pt-24 pb-16 text-center">
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
@@ -96,17 +96,7 @@ export default function Home() {
             className="space-y-10"
           >
             {/* Trust Badge */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.2, duration: 0.5 }}
-              className="inline-flex items-center gap-2.5 px-5 py-2.5 bg-gradient-to-r from-sage-50 to-primary-50 border border-sage-200/50 rounded-full shadow-sm"
-            >
-              <div className="w-2 h-2 bg-sage-500 rounded-full animate-pulse" />
-              <span className="text-sm font-semibold text-neutral-800 tracking-wide">
-                Trusted by 10,000+ Users
-              </span>
-            </motion.div>
+
 
             {/* Headline */}
             <div className="space-y-6">
@@ -127,7 +117,7 @@ export default function Home() {
             </div>
 
             {/* CTA */}
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <div className="flex items-center justify-center">
               <button
                 onClick={handleStart}
                 className="group relative inline-flex items-center gap-3 px-8 py-4 bg-primary-900 text-white rounded-xl font-semibold text-lg shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-300 overflow-hidden"
@@ -136,52 +126,15 @@ export default function Home() {
                 <ArrowRight className="w-5 h-5 relative z-10 group-hover:translate-x-1 transition-transform" />
                 <div className="absolute inset-0 bg-gradient-to-r from-primary-800 to-accent-600 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
               </button>
-
-              <button className="inline-flex items-center gap-2 px-8 py-4 bg-white border-2 border-neutral-200 text-neutral-700 rounded-xl font-semibold text-lg hover:border-neutral-300 hover:shadow-lg transition-all">
-                Watch Demo
-                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-                  <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
-                </svg>
-              </button>
             </div>
 
             {/* Social Proof */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.5, duration: 0.6 }}
-              className="flex items-center justify-center gap-8 pt-8"
-            >
-              <div className="flex -space-x-2">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <div
-                    key={i}
-                    className="w-10 h-10 rounded-full bg-gradient-to-br from-primary-400 to-accent-400 border-2 border-white shadow-md"
-                  />
-                ))}
-              </div>
-              <div className="text-left">
-                <div className="flex items-center gap-1 text-sage-600 mb-1">
-                  {[1, 2, 3, 4, 5].map((i) => (
-                    <svg
-                      key={i}
-                      className="w-4 h-4 fill-current"
-                      viewBox="0 0 20 20"
-                    >
-                      <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                    </svg>
-                  ))}
-                </div>
-                <p className="text-sm text-neutral-600 font-medium">
-                  Rated 4.9/5 by users
-                </p>
-              </div>
-            </motion.div>
+
           </motion.div>
         </section>
 
         {/* Features */}
-        <section className="max-w-7xl mx-auto px-8 py-24">
+        <section className="max-w-7xl mx-auto px-8 py-20">
           <div className="text-center mb-16">
             <motion.h3
               initial={{ opacity: 0, y: 20 }}
@@ -239,55 +192,117 @@ export default function Home() {
                   <p className="text-neutral-600 leading-relaxed">
                     {feature.desc}
                   </p>
-
-                  <div className="mt-6 inline-flex items-center gap-2 text-primary-900 font-semibold group-hover:gap-3 transition-all">
-                    <span>Learn more</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </div>
                 </div>
               </motion.div>
             ))}
           </div>
 
-          {/* Trust Section */}
+        </section>
+
+        {/* How to Use Section */}
+        <section className="max-w-7xl mx-auto px-8 py-20">
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            transition={{ duration: 0.6, delay: 0.3 }}
-            className="mt-24 bg-gradient-to-br from-primary-900 to-primary-700 rounded-3xl p-12 text-center text-white shadow-2xl"
+            transition={{ duration: 0.6 }}
+            className="text-center mb-16"
+          >
+            <h3 className="text-4xl font-bold text-neutral-900 mb-4">
+              How to Get Started
+            </h3>
+            <p className="text-lg text-neutral-600 max-w-2xl mx-auto">
+              Begin your journey with AI Mirror in three simple steps
+            </p>
+          </motion.div>
+
+          <div className="grid md:grid-cols-3 gap-8">
+            {[
+              {
+                step: "01",
+                title: "Create Your Account",
+                description: "Sign up with your email or Google account to get instant access to your personalized AI companion.",
+                color: "from-primary-600 via-primary-500 to-primary-700",
+                icon: (
+                  <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                  </svg>
+                )
+              },
+              {
+                step: "02",
+                title: "Choose Your Interaction",
+                description: "Select from voice calls, video sessions, or text chat based on your comfort level and preferences.",
+                color: "from-sage-600 via-sage-500 to-primary-600",
+                icon: (
+                  <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                  </svg>
+                )
+              },
+              {
+                step: "03",
+                title: "Start Your Session",
+                description: "Begin talking with your AI companion and receive personalized insights and support whenever you need it.",
+                color: "from-accent-600 via-accent-500 to-primary-600",
+                icon: (
+                  <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                  </svg>
+                )
+              }
+            ].map((item, index) => (
+              <motion.div
+                key={index}
+                initial={{ opacity: 0, y: 30 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.6, delay: index * 0.2 }}
+                className="relative text-center group"
+              >
+                <div className="relative mb-6">
+                  <div className="relative w-20 h-20 mx-auto">
+                    <div className={`absolute inset-0 bg-gradient-to-br ${item.color} rounded-2xl blur-xl opacity-30 group-hover:opacity-50 transition-opacity duration-300`}></div>
+                    <div className={`relative w-20 h-20 bg-gradient-to-br ${item.color} rounded-2xl flex items-center justify-center text-white shadow-xl group-hover:scale-110 group-hover:rotate-6 transition-all duration-300`}>
+                      {item.icon}
+                    </div>
+                  </div>
+                  <div className={`absolute -top-1 -right-1 w-10 h-10 bg-gradient-to-br ${item.color} text-white rounded-full flex items-center justify-center text-sm font-bold shadow-lg border-3 border-white`}>
+                    {item.step}
+                  </div>
+                </div>
+                <h4 className="text-xl font-semibold text-neutral-900 mb-3">
+                  {item.title}
+                </h4>
+                <p className="text-neutral-600 leading-relaxed">
+                  {item.description}
+                </p>
+              </motion.div>
+            ))}
+          </div>
+        </section>
+
+        {/* Trust Section */}
+        <section className="max-w-7xl mx-auto px-8 py-20">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6 }}
+            className="bg-gradient-to-br from-primary-900 to-primary-700 rounded-3xl p-12 text-center text-white shadow-2xl"
           >
             <h3 className="text-3xl font-semibold mb-4">
-              Built with Privacy &amp; Security First
+              Powered by Advanced AI Technology
             </h3>
             <p className="text-primary-100 text-lg max-w-2xl mx-auto mb-8">
-              Your emotional well-being data is encrypted end-to-end. We never
-              share your information with third parties.
+              Experience lightning-fast responses and personalized insights with our state-of-the-art artificial intelligence platform.
             </p>
-            <div className="flex flex-wrap justify-center gap-8 text-sm font-semibold">
+            <div className="flex justify-center">
               <div className="flex items-center gap-2">
                 <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-                  <path
-                    fillRule="evenodd"
-                    d="M2.166 4.999A11.954 11.954 0 0010 1.944 11.954 11.954 0 0017.834 5c.11.65.166 1.32.166 2.001 0 5.225-3.34 9.67-8 11.317C5.34 16.67 2 12.225 2 7c0-.682.057-1.35.166-2.001zm11.541 3.708a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                  />
+                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" />
                 </svg>
-                <span>HIPAA Compliant</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-                  <path
-                    fillRule="evenodd"
-                    d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z"
-                  />
-                </svg>
-                <span>End-to-End Encrypted</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-                  <path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6zM10 18a3 3 0 01-3-3h6a3 3 0 01-3 3z" />
-                </svg>
-                <span>SOC 2 Certified</span>
+                <span>99.9% Uptime</span>
               </div>
             </div>
           </motion.div>
@@ -298,13 +313,13 @@ export default function Home() {
       <footer className="relative z-10 border-t border-neutral-200 bg-white">
         <div className="max-w-7xl mx-auto px-8 py-12">
           <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 bg-gradient-to-br from-primary-900 to-primary-700 rounded-xl flex items-center justify-center">
-                <img src="/logo.svg" alt="AI Mirror" className="w-6 h-6" />
+            <div className="flex items-center gap-2">
+              <div className="flex items-end justify-center flex-shrink-0 pb-0.5 ml-1 mt-1">
+                <img src="/logo2.svg" alt="AI Mirror" className="w-11 h-11 object-contain" />
               </div>
-              <div>
-                <p className="font-semibold text-neutral-900">AI Mirror</p>
-                <p className="text-sm text-neutral-600">
+              <div className="flex flex-col justify-center">
+                <p className="font-semibold text-neutral-900 leading-tight">AI Mirror</p>
+                <p className="text-sm text-neutral-600 leading-tight">
                   © {new Date().getFullYear()} All rights reserved
                 </p>
               </div>

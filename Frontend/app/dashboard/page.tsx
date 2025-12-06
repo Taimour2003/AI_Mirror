@@ -30,17 +30,6 @@ export default function DashboardPage() {
     }
   }, [status, router]);
 
-  // ⏳ Page loading while checking session
-  if (status === "loading") {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-neutral-50">
-        <div className="text-primary-900 animate-pulse font-semibold">
-          Loading your space...
-        </div>
-      </div>
-    );
-  }
-
   // 🧑‍💼 Set user name from session/localStorage
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -55,9 +44,20 @@ export default function DashboardPage() {
     }
   }, [session]);
 
+  // ⏳ Page loading while checking session
+  if (status === "loading") {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-neutral-50">
+        <div className="text-primary-900 animate-pulse font-semibold">
+          Loading your space...
+        </div>
+      </div>
+    );
+  }
+
   // 🚪 Logout
   const handleLogout = async () => {
-    await signOut({ callbackUrl: "/sign-in" });
+    await signOut({ callbackUrl: "/" });
   };
 
   const userEmail = session?.user?.email || "";
@@ -119,17 +119,19 @@ export default function DashboardPage() {
       <header className="relative z-50 w-full border-b border-neutral-200/80 bg-white/70 backdrop-blur-xl sticky top-0 shadow-sm">
         <div className="max-w-7xl mx-auto px-8 py-5 flex items-center justify-between">
           <div
-            className="flex items-center gap-4 cursor-pointer"
+            className="flex items-center gap-2 cursor-pointer"
             onClick={() => router.push("/")}
           >
-            <div className="w-11 h-11 bg-gradient-to-br from-primary-900 to-primary-700 rounded-xl flex items-center justify-center shadow-md">
-              <img src="/logo.svg" alt="AI Mirror" className="w-7 h-7" />
+            <div className="flex items-end justify-center flex-shrink-0 pb-0.5 ml-1 mt-1">
+              <img src="/logo2.svg" alt="AI Mirror" className="w-12 h-12 object-contain" />
             </div>
-            <div>
-              <h1 className="text-lg font-semibold text-neutral-900">
+            <div className="flex flex-col justify-center">
+              <h1 className="text-lg font-semibold text-neutral-900 tracking-tight leading-tight">
                 AI Mirror
               </h1>
-              <p className="text-xs text-neutral-600">Dashboard</p>
+              <p className="text-xs text-neutral-600 font-medium leading-tight">
+                Dashboard
+              </p>
             </div>
           </div>
 

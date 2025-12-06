@@ -28,6 +28,31 @@ export default function OnboardingPage() {
     }
   }, [status, router]);
 
+  // 🔍 Check if onboarding already completed
+  useEffect(() => {
+    const checkOnboardingStatus = async () => {
+      if (status === "authenticated" && session?.user?.email) {
+        try {
+          const response = await fetch("/api/auth/check-onboarding", {
+            method: "GET",
+            headers: { "Content-Type": "application/json" },
+          });
+          
+          if (response.ok) {
+            const data = await response.json();
+            if (data.onboardingCompleted) {
+              router.push("/dashboard");
+            }
+          }
+        } catch (error) {
+          console.log("Could not check onboarding status:", error);
+        }
+      }
+    };
+    
+    checkOnboardingStatus();
+  }, [status, session, router]);
+
   // 🔤 Prefill name from session (name or email username)
   useEffect(() => {
     const sessionName =
@@ -40,13 +65,31 @@ export default function OnboardingPage() {
     }
   }, [session, preferredName]);
 
-  const handleComplete = () => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem("onboardingComplete", "true");
-      localStorage.setItem("userName", preferredName);
-      localStorage.setItem("selectedAvatar", selectedAvatar || "");
+  const handleComplete = async () => {
+    try {
+      // Mark onboarding as completed in database
+      const response = await fetch("/api/auth/complete-onboarding", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+
+      if (response.ok) {
+        // Store preferences locally
+        if (typeof window !== "undefined") {
+          localStorage.setItem("onboardingComplete", "true");
+          localStorage.setItem("userName", preferredName);
+          localStorage.setItem("selectedAvatar", selectedAvatar || "");
+        }
+        router.push("/dashboard");
+      } else {
+        console.error("Failed to complete onboarding");
+        // Still redirect but show error
+        router.push("/dashboard");
+      }
+    } catch (error) {
+      console.error("Error completing onboarding:", error);
+      router.push("/dashboard");
     }
-    router.push("/dashboard");
   };
 
   const SubtleGradient = () => (

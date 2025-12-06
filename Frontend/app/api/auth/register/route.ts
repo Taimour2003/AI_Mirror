@@ -2,9 +2,11 @@
 
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { pool } from "@/lib/db";
+import { Pool } from "pg";
 
 export async function POST(req: Request) {
+  let tempPool: Pool | null = null;
+  
   try {
     const body = await req.json();
     const { name, email, password } = body;
@@ -16,19 +18,29 @@ export async function POST(req: Request) {
       );
     }
 
-    // ✅ Ensure auth_users table exists (sirf pehli baar chalega)
-    await pool.query(`
+    // Create direct database connection
+    tempPool = new Pool({
+      user: 'postgres',
+      host: 'localhost',
+      database: 'ai_mirror',
+      password: 'kizilelma',
+      port: 5432,
+    });
+
+    // ✅ Ensure auth_users table exists with onboarding_completed field
+    await tempPool.query(`
       CREATE TABLE IF NOT EXISTS auth_users (
         id SERIAL PRIMARY KEY,
         name TEXT NOT NULL,
         email TEXT UNIQUE NOT NULL,
         password TEXT NOT NULL,
+        onboarding_completed BOOLEAN DEFAULT FALSE,
         created_at TIMESTAMP DEFAULT NOW()
       );
     `);
 
     // 🔎 Email already exist?
-    const existingUser = await pool.query(
+    const existingUser = await tempPool.query(
       "SELECT id FROM auth_users WHERE email = $1",
       [email]
     );
@@ -40,17 +52,40 @@ export async function POST(req: Request) {
       );
     }
 
+    // ✅ Check if OTP is verified
+    const otpCheck = await tempPool.query(
+      `SELECT * FROM otp_verifications 
+       WHERE email = $1 
+       AND verified = TRUE 
+       ORDER BY created_at DESC 
+       LIMIT 1`,
+      [email]
+    );
+
+    if (otpCheck.rows.length === 0) {
+      return NextResponse.json(
+        { error: "Email not verified. Please verify your email first." },
+        { status: 400 }
+      );
+    }
+
     // 🔐 Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // 📝 Insert new user (NEW TABLE: auth_users)
-    const result = await pool.query(
+    const result = await tempPool.query(
       `
-        INSERT INTO auth_users (name, email, password)
-        VALUES ($1, $2, $3)
+        INSERT INTO auth_users (name, email, password, onboarding_completed)
+        VALUES ($1, $2, $3, $4)
         RETURNING id, name, email
       `,
-      [name, email, hashedPassword]
+      [name, email, hashedPassword, false]
+    );
+
+    // 🗑️ Delete used OTP records
+    await tempPool.query(
+      `DELETE FROM otp_verifications WHERE email = $1`,
+      [email]
     );
 
     return NextResponse.json(
@@ -67,5 +102,10 @@ export async function POST(req: Request) {
       { error: "Internal Server Error" },
       { status: 500 }
     );
+  } finally {
+    // Clean up the database connection
+    if (tempPool) {
+      await tempPool.end();
+    }
   }
 }
