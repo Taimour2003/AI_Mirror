@@ -1,0 +1,5 @@
+Django>=3.2
+django-environ
+openai
+djangorestframework
+djangorestframework-simplejwt

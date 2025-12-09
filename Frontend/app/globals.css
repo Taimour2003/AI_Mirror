@@ -1,1 +1,268 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+/* =============================================
+   AI MIRROR DESIGN SYSTEM - PREMIUM WELLNESS
+   ============================================= */
+
+/* Professional Color Palette */
+@theme {
+  /* Primary - Deep Purple (Logo) - Used Sparingly */
+  --color-primary-50: #f7f5fb;
+  --color-primary-100: #ede9f6;
+  --color-primary-200: #ddd6ed;
+  --color-primary-300: #c4b6de;
+  --color-primary-400: #a58fcb;
+  --color-primary-500: #8a6ab7;
+  --color-primary-600: #734e9f;
+  --color-primary-700: #5f3f84;
+  --color-primary-800: #4e356c;
+  --color-primary-900: #1b1048;
+  
+  /* Accent - Cyan Blue (Logo) */
+  --color-accent-50: #f0fbff;
+  --color-accent-100: #e0f7fe;
+  --color-accent-200: #b9edfe;
+  --color-accent-300: #7ddffd;
+  --color-accent-400: #5fcff9;
+  --color-accent-500: #38bdf8;
+  --color-accent-600: #0ea5e9;
+  --color-accent-700: #0284c7;
+  --color-accent-800: #0369a1;
+  --color-accent-900: #075985;
+  
+  /* Secondary - Sage Green (Calming) */
+  --color-sage-50: #f6f8f6;
+  --color-sage-100: #e8ede8;
+  --color-sage-200: #d3ddd3;
+  --color-sage-300: #b0c4b0;
+  --color-sage-400: #8BA888;
+  --color-sage-500: #6d8e6a;
+  --color-sage-600: #557254;
+  --color-sage-700: #455c43;
+  --color-sage-800: #394a38;
+  --color-sage-900: #2f3e2f;
+  
+  /* Warm Neutrals - Professional Gray Palette */
+  --color-neutral-50: #fafaf9;
+  --color-neutral-100: #f5f5f4;
+  --color-neutral-200: #e7e5e4;
+  --color-neutral-300: #d6d3d1;
+  --color-neutral-400: #a8a29e;
+  --color-neutral-500: #78716c;
+  --color-neutral-600: #57534e;
+  --color-neutral-700: #44403c;
+  --color-neutral-800: #292524;
+  --color-neutral-900: #1c1917;
+
+  /* Azure - Custom Light Blue Background */
+  --color-azure: #F0FFFF;
+}
+
+/* Design Tokens */
+:root {
+  /* ============ COLORS ============ */
+  --background: #fafaf9;
+  --foreground: #1c1917;
+  --card: #ffffff;
+  --card-foreground: #1c1917;
+  
+  --primary: #1b1048;
+  --primary-foreground: #ffffff;
+  --accent: #5fcff9;
+  --accent-foreground: #1b1048;
+  --sage: #8BA888;
+  --sage-foreground: #ffffff;
+  
+  --muted: #f5f5f4;
+  --muted-foreground: #78716c;
+  
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  
+  --border: #e7e5e4;
+  --input: #ffffff;
+  --ring: #1b1048;
+  
+  /* ============ ELEVATION SYSTEM ============ */
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  
+  /* ============ SPACING (8px Grid) ============ */
+  --space-xs: 0.5rem;   /* 8px */
+  --space-sm: 1rem;     /* 16px */
+  --space-md: 1.5rem;   /* 24px */
+  --space-lg: 2rem;     /* 32px */
+  --space-xl: 3rem;     /* 48px */
+  --space-2xl: 4rem;    /* 64px */
+  
+  /* ============ TYPOGRAPHY SCALE ============ */
+  --text-xs: 0.75rem;      /* 12px */
+  --text-sm: 0.875rem;     /* 14px */
+  --text-base: 1rem;       /* 16px */
+  --text-lg: 1.125rem;     /* 18px */
+  --text-xl: 1.5rem;       /* 24px */
+  --text-2xl: 2.25rem;     /* 36px */
+  --text-3xl: 3rem;        /* 48px */
+  
+  --radius: 0.75rem;
+}
+
+/* ============================================
+   GLOBAL STYLES - PROFESSIONAL POLISH
+   ============================================ */
+
+* {
+  @apply border-neutral-200;
+}
+
+body {
+  @apply bg-neutral-50 text-neutral-900 antialiased;
+  font-feature-settings: "cv11", "ss01";
+  font-variation-settings: "opsz" 32;
+  line-height: 1.6;
+}
+
+/* Enhanced Focus States for Accessibility */
+:focus-visible {
+  @apply outline-none ring-2 ring-primary-900 ring-offset-2 ring-offset-neutral-50;
+}
+
+/* Typography Refinements */
+h1, h2, h3, h4, h5, h6 {
+  @apply font-semibold tracking-tight;
+  line-height: 1.2;
+}
+
+/* Smooth Transitions */
+button, a, [role="button"] {
+  @apply transition-all duration-200 ease-out;
+}
+
+/* Reduced Motion Support */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-neutral-100;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-neutral-300 rounded-full;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-neutral-400;
+}
+
+/* ---------------------------------- */
+/* DARK THEME                         */
+/* ---------------------------------- */
+
+.dark {
+  /* Dark theme: rich blue-cyan with excellent readability matching logo */
+  --background: #0a1929; /* very dark navy blue */
+  --foreground: #f0f9ff; /* sky-50 */
+  --card: #0c2d48; /* dark blue */
+  --card-foreground: #f0f9ff;
+  --popover: #0c2d48;
+  --popover-foreground: #f0f9ff;
+
+  --primary: #22d3ee; /* cyan-400 - vibrant cyan from logo */
+  --primary-foreground: #0a1929;
+
+  --secondary: #60a5fa; /* blue-400 - lighter blue accent */
+  --secondary-foreground: #0a1929;
+
+  --muted: #1e3a52; /* dark blue-gray */
+  --muted-foreground: #bae6fd; /* sky-200 */
+
+  --accent: #0ea5e9; /* sky-500 */
+  --accent-foreground: #ffffff;
+
+  --destructive: #f87171; /* red-400 */
+  --destructive-foreground: #0a1929;
+
+  --border: #0c4a6e; /* sky-900 */
+  --input: #0c2d48;
+  --ring: #22d3ee; /* cyan-400 */
+
+  --chart-1: #22d3ee; /* cyan-400 */
+  --chart-2: #60a5fa; /* blue-400 */
+  --chart-3: #0ea5e9; /* sky-500 */
+  --chart-4: #7dd3fc; /* sky-300 */
+  --chart-5: #3b82f6; /* blue-500 */
+
+  --sidebar: #0a1929;
+  --sidebar-foreground: #e0f2fe;
+  --sidebar-primary: #22d3ee;
+  --sidebar-primary-foreground: #0a1929;
+  --sidebar-accent: #06b6d4;
+  --sidebar-accent-foreground: #0a1929;
+  --sidebar-border: #1e3a52;
+  --sidebar-ring: #22d3ee;
+}
+
+/* ---------------------------------- */
+/* GLOBAL BASE OVERRIDES (OPTIONAL)    */
+/* ---------------------------------- */
+
+@layer base {
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+  }
+}
+
+/* ---------------------------------- */
+/* VARIABLE-DRIVEN UTILITIES           */
+/* ---------------------------------- */
+
+@layer utilities {
+  .text-primary { color: var(--primary); }
+  .bg-primary { background-color: var(--primary); }
+  .border-primary { border-color: var(--primary); }
+  .ring-primary { --tw-ring-color: var(--primary); }
+
+  .text-secondary { color: var(--secondary); }
+  .bg-secondary { background-color: var(--secondary); }
+  .border-secondary { border-color: var(--secondary); }
+
+  .text-accent { color: var(--accent); }
+  .bg-accent { background-color: var(--accent); }
+  .border-accent { border-color: var(--accent); }
+
+  .text-muted { color: var(--muted-foreground); }
+  .bg-muted { background-color: var(--muted); }
+  .border-muted { border-color: var(--border); }
+
+  /* Logo colors - Deep Purple #1b1048 and Cyan Blue #5fcff9 */
+  .text-logo-purple { color: #1b1048; }
+  .bg-logo-purple { background-color: #1b1048; }
+  .border-logo-purple { border-color: #1b1048; }
+  .from-logo-purple { --tw-gradient-from: #1b1048; }
+  .to-logo-purple { --tw-gradient-to: #1b1048; }
+  .via-logo-purple { --tw-gradient-via: #1b1048; }
+
+  .text-logo-blue { color: #5fcff9; }
+  .bg-logo-blue { background-color: #5fcff9; }
+  .border-logo-blue { border-color: #5fcff9; }
+  .from-logo-blue { --tw-gradient-from: #5fcff9; }
+  .to-logo-blue { --tw-gradient-to: #5fcff9; }
+  .via-logo-blue { --tw-gradient-via: #5fcff9; }
+}
