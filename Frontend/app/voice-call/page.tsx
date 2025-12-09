@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { motion } from "framer-motion";
-import { Mic, MicOff, Phone, ArrowLeft, Brain } from "lucide-react";
+import { Mic, MicOff, Phone, ArrowLeft, Brain, Video } from "lucide-react";
 
 interface TranscriptMessage {
   id: string;
@@ -197,6 +197,15 @@ export default function VoiceCallPage() {
               ) : (
                 <Mic className="w-7 h-7 relative z-10" />
               )}
+            </button>
+
+            <button
+              onClick={() => router.push("/video-call")}
+              className="group relative p-6 rounded-2xl bg-gradient-to-br from-accent-500 to-accent-600 text-white hover:shadow-2xl hover:scale-110 transition-all duration-300"
+              title="Switch to Video Call"
+            >
+              <div className="absolute inset-0 bg-white/0 group-hover:bg-white/10 rounded-2xl transition-colors"></div>
+              <Video className="w-7 h-7 relative z-10" />
             </button>
 
             <button

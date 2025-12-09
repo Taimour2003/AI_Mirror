@@ -22,6 +22,7 @@ export default function DashboardPage() {
   const { data: session, status } = useSession();
   const [selectedPeriod, setSelectedPeriod] = useState("week");
   const [displayName, setDisplayName] = useState<string>("Friend");
+  const [userAvatar, setUserAvatar] = useState<string | null>(null);
 
   // 🔐 AUTH GUARD
   useEffect(() => {
@@ -30,10 +31,11 @@ export default function DashboardPage() {
     }
   }, [status, router]);
 
-  // 🧑‍💼 Set user name from session/localStorage
+  // 🧑‍💼 Set user name and avatar from session/localStorage
   useEffect(() => {
     if (typeof window !== "undefined") {
       const localName = localStorage.getItem("userName");
+      const localAvatar = null; // avatar images removed
 
       const fallbackName =
         (session?.user?.name as string) ||
@@ -41,6 +43,7 @@ export default function DashboardPage() {
         "Friend";
 
       setDisplayName(localName || fallbackName);
+      setUserAvatar(null);
     }
   }, [session]);
 
@@ -58,6 +61,16 @@ export default function DashboardPage() {
   // 🚪 Logout
   const handleLogout = async () => {
     await signOut({ callbackUrl: "/" });
+  };
+
+  // 🔄 Reset Onboarding
+  const handleResetOnboarding = () => {
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("onboardingComplete");
+      localStorage.removeItem("userName");
+      localStorage.removeItem("selectedAvatar");
+      router.push("/onboarding");
+    }
   };
 
   const userEmail = session?.user?.email || "";
@@ -150,6 +163,14 @@ export default function DashboardPage() {
               <p className="text-xs text-neutral-600">{userEmail}</p>
             </div>
 
+            {/* RESET ONBOARDING BUTTON */}
+            <button
+              onClick={handleResetOnboarding}
+              className="px-4 py-2 bg-primary-50 border border-primary-300 rounded-xl text-xs font-semibold text-primary-800 hover:bg-primary-100 transition-colors"
+            >
+              Reset Onboarding
+            </button>
+
             {/* LOGOUT BUTTON */}
             <button
               onClick={handleLogout}
@@ -191,17 +212,21 @@ export default function DashboardPage() {
                 </p>
               </div>
 
-              <motion.div
-                animate={{ rotate: [0, 5, 0, -5, 0] }}
-                transition={{
-                  duration: 4,
-                  repeat: Infinity,
-                  ease: "easeInOut",
-                }}
-                className="hidden lg:flex w-32 h-32 bg-gradient-to-br from-primary-900 to-primary-700 rounded-3xl items-center justify-center shadow-2xl"
-              >
-                <Brain className="w-16 h-16 text-white" />
-              </motion.div>
+              {false ? (
+                <motion.div />
+              ) : (
+                <motion.div
+                  animate={{ rotate: [0, 5, 0, -5, 0] }}
+                  transition={{
+                    duration: 4,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                  }}
+                  className="hidden lg:flex w-32 h-32 bg-gradient-to-br from-primary-900 to-primary-700 rounded-3xl items-center justify-center shadow-2xl"
+                >
+                  <Brain className="w-16 h-16 text-white" />
+                </motion.div>
+              )}
             </div>
           </div>
         </motion.section>
@@ -328,7 +353,10 @@ export default function DashboardPage() {
             <h3 className="text-2xl font-semibold text-neutral-900 tracking-tight">
               Recent Sessions
             </h3>
-            <button className="text-sm font-semibold text-primary-900 hover:text-primary-700 transition">
+            <button 
+              onClick={() => router.push("/sessions")}
+              className="text-sm font-semibold text-primary-900 hover:text-primary-700 transition"
+            >
               View All →
             </button>
           </div>

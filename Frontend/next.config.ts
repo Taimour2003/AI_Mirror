@@ -16,6 +16,7 @@ const nextConfig: NextConfig = {
     return config;
   },
   serverExternalPackages: ['pg'],
+  // Removed external image config and CSP headers related to DiceBear
 };
 
 export default nextConfig;

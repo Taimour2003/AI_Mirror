@@ -15,10 +15,10 @@ export default function OnboardingPage() {
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
 
   const avatars = [
-    { id: "adam", name: "Adam", emoji: "👨" },
-    { id: "amina", name: "Amina", emoji: "👩" },
-    { id: "omar", name: "Omar", emoji: "🧔" },
-    { id: "zara", name: "Zara", emoji: "👱‍♀️" },
+    { id: "adam", name: "Adam", description: "Calm & Supportive" },
+    { id: "amina", name: "Amina", description: "Energetic & Positive" },
+    { id: "omar", name: "Omar", description: "Thoughtful & Wise" },
+    { id: "zara", name: "Zara", description: "Peaceful & Patient" },
   ];
 
   // 🔐 Redirect if not logged in
@@ -28,30 +28,17 @@ export default function OnboardingPage() {
     }
   }, [status, router]);
 
-  // 🔍 Check if onboarding already completed
+  // 🔍 Check if onboarding already completed (only check localStorage, not API)
   useEffect(() => {
-    const checkOnboardingStatus = async () => {
-      if (status === "authenticated" && session?.user?.email) {
-        try {
-          const response = await fetch("/api/auth/check-onboarding", {
-            method: "GET",
-            headers: { "Content-Type": "application/json" },
-          });
-          
-          if (response.ok) {
-            const data = await response.json();
-            if (data.onboardingCompleted) {
-              router.push("/dashboard");
-            }
-          }
-        } catch (error) {
-          console.log("Could not check onboarding status:", error);
-        }
+    if (status === "authenticated" && typeof window !== "undefined") {
+      const isComplete = localStorage.getItem("onboardingComplete");
+      // Only redirect if onboarding is complete AND not intentionally reset
+      // If reset button was pressed, onboardingComplete will be removed
+      if (isComplete === "true") {
+        router.push("/dashboard");
       }
-    };
-    
-    checkOnboardingStatus();
-  }, [status, session, router]);
+    }
+  }, [status, router]);
 
   // 🔤 Prefill name from session (name or email username)
   useEffect(() => {
@@ -257,9 +244,14 @@ export default function OnboardingPage() {
                         </svg>
                       </motion.div>
                     )}
-                    <div className="text-6xl mb-4">{avatar.emoji}</div>
-                    <div className="text-base font-semibold text-neutral-900">
+                    <div className="w-20 h-20 mx-auto mb-4 rounded-full overflow-hidden bg-neutral-100 flex items-center justify-center text-xl font-bold text-neutral-700">
+                      {avatar.name.charAt(0)}
+                    </div>
+                    <div className="text-base font-bold text-neutral-900">
                       {avatar.name}
+                    </div>
+                    <div className="text-xs text-neutral-600 mt-1">
+                      {avatar.description}
                     </div>
                   </motion.button>
                 ))}
