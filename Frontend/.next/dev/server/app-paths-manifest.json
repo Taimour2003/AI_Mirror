@@ -1,0 +1,7 @@
+{
+  "/api/auth/[...nextauth]/route": "app/api/auth/[...nextauth]/route.js",
+  "/dashboard/page": "app/dashboard/page.js",
+  "/insights/page": "app/insights/page.js",
+  "/voice-call/page": "app/voice-call/page.js",
+  "/video-call/page": "app/video-call/page.js"
+}

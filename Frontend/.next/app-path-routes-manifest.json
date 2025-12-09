@@ -1,0 +1,13 @@
+{
+  "/_global-error/page": "/_global-error",
+  "/_not-found/page": "/_not-found",
+  "/chat/page": "/chat",
+  "/dashboard/page": "/dashboard",
+  "/favicon.ico/route": "/favicon.ico",
+  "/onboarding/page": "/onboarding",
+  "/page": "/",
+  "/sign-in/[[...sign-up]]/page": "/sign-in/[[...sign-up]]",
+  "/sign-up/[[...sign-in]]/page": "/sign-up/[[...sign-in]]",
+  "/video-call/page": "/video-call",
+  "/voice-call/page": "/voice-call"
+}
