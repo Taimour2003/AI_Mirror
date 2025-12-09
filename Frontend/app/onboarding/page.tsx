@@ -54,27 +54,55 @@ export default function OnboardingPage() {
 
   const handleComplete = async () => {
     try {
-      // Mark onboarding as completed in database
+      console.log("🚀 Completing onboarding...");
+      
+      // Mark onboarding as completed via API
       const response = await fetch("/api/auth/complete-onboarding", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
       });
 
+      const data = await response.json();
+      
       if (response.ok) {
+        console.log("✅ Onboarding API call successful:", data);
+        
         // Store preferences locally
         if (typeof window !== "undefined") {
           localStorage.setItem("onboardingComplete", "true");
           localStorage.setItem("userName", preferredName);
           localStorage.setItem("selectedAvatar", selectedAvatar || "");
+          
+          console.log("💾 Saved to localStorage:", {
+            userName: preferredName,
+            avatar: selectedAvatar
+          });
         }
+        
+        console.log("🎉 Redirecting to dashboard...");
         router.push("/dashboard");
       } else {
-        console.error("Failed to complete onboarding");
-        // Still redirect but show error
+        console.error("❌ Failed to complete onboarding:", data);
+        
+        // Still save locally and redirect (graceful degradation)
+        if (typeof window !== "undefined") {
+          localStorage.setItem("onboardingComplete", "true");
+          localStorage.setItem("userName", preferredName);
+          localStorage.setItem("selectedAvatar", selectedAvatar || "");
+        }
+        
         router.push("/dashboard");
       }
     } catch (error) {
-      console.error("Error completing onboarding:", error);
+      console.error("❌ Error completing onboarding:", error);
+      
+      // Graceful fallback - save locally and continue
+      if (typeof window !== "undefined") {
+        localStorage.setItem("onboardingComplete", "true");
+        localStorage.setItem("userName", preferredName);
+        localStorage.setItem("selectedAvatar", selectedAvatar || "");
+      }
+      
       router.push("/dashboard");
     }
   };

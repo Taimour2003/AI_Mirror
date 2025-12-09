@@ -3,3 +3,14 @@ django-environ
 openai
 djangorestframework
 djangorestframework-simplejwt
+channels>=4.0.0
+daphne>=4.0.0
+pydub>=0.25.1
+corsheaders
+aiortc>=1.5.0
+av>=10.0.0
+numpy>=1.24.0
+transformers>=4.30.0
+torch>=2.0.0
+sentencepiece
+SpeechRecognition>=3.10.0

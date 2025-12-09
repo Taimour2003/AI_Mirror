@@ -1,7 +1,6 @@
 // /app/video-call/AvatarSelection.tsx
 import React from 'react';
 import Image from 'next/image';
-import { div } from 'framer-motion/m';
 
 interface Avatar {
   id: string;

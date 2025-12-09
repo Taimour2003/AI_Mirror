@@ -1,290 +1,3 @@
-# import json
-# import asyncio
-# import os
-# import tempfile
-# import base64
-# from io import BytesIO
-# from channels.generic.websocket import AsyncWebsocketConsumer
-# from pydub import AudioSegment
-# from openai import OpenAI
-
-# VAD_SILENCE_THRESHOLD = 1.5  # seconds of silence before processing
-
-
-# class VoiceCallConsumer(AsyncWebsocketConsumer):
-
-#     def __init__(self, *args, **kwargs):
-#         super().__init__(*args, **kwargs)
-
-#         self.audio_data_buffer = []
-#         self.is_processing_turn = False
-#         self.conversation_history = []
-#         self.video_frame_base64 = None
-#         self.last_audio_time = None
-#         self.vad_task = None
-
-#         # OpenAI client
-#         self.client = OpenAI()
-
-#     async def connect(self):
-#         self.room_name = "ai_voice_call"
-#         self.room_group_name = "chat_%s" % self.room_name
-#         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
-#         await self.accept()
-
-#         print(f"WebSocket Connected: {self.channel_name}")
-#         await self.send_text_message("AI Status: Connected. Awaiting audio chunks.")
-
-#     async def receive(self, text_data=None, bytes_data=None):
-#         """Handle incoming WebSocket messages"""
-        
-#         # Handle JSON messages (audio_data, video_frame, etc.)
-#         if text_data:
-#             try:
-#                 data = json.loads(text_data)
-#                 msg_type = data.get("type")
-                
-#                 if msg_type == "audio_data":
-#                     # Decode base64 audio and add to buffer
-#                     audio_base64 = data.get("audio")
-#                     if audio_base64:
-#                         audio_bytes = base64.b64decode(audio_base64)
-#                         self.audio_data_buffer.append(audio_bytes)
-#                         self.last_audio_time = asyncio.get_event_loop().time()
-                        
-#                         # Start VAD monitoring if not already running
-#                         if not self.vad_task or self.vad_task.done():
-#                             self.vad_task = asyncio.create_task(self.monitor_silence())
-                
-#                 elif msg_type == "video_frame":
-#                     self.video_frame_base64 = data.get("frame")
-                
-#                 else:
-#                     print("Unrecognized message type:", msg_type)
-                    
-#             except json.JSONDecodeError as e:
-#                 print("Invalid JSON received:", e)
-                
-#         # Handle binary data (if you want to support direct binary in future)
-#         elif bytes_data:
-#             self.audio_data_buffer.append(bytes_data)
-#             self.last_audio_time = asyncio.get_event_loop().time()
-            
-#             if not self.vad_task or self.vad_task.done():
-#                 self.vad_task = asyncio.create_task(self.monitor_silence())
-
-#     async def monitor_silence(self):
-#         """Monitor for silence to detect end of turn"""
-#         while True:
-#             await asyncio.sleep(0.2)  # Check every 200ms
-            
-#             if self.is_processing_turn:
-#                 return  # Stop monitoring during processing
-            
-#             if not self.audio_data_buffer:
-#                 continue  # No audio yet
-            
-#             # Check if silence threshold exceeded
-#             current_time = asyncio.get_event_loop().time()
-#             if self.last_audio_time and (current_time - self.last_audio_time) > VAD_SILENCE_THRESHOLD:
-#                 # Silence detected - process accumulated audio
-#                 if len(self.audio_data_buffer) > 0:
-#                     await self.process_audio_for_ai()
-#                     return  # Exit monitoring after processing
-
-#     async def process_audio_for_ai(self):
-#         """Process accumulated audio through STT -> LLM -> TTS pipeline"""
-#         if self.is_processing_turn:
-#             return
-            
-#         self.is_processing_turn = True
-        
-#         # Safely copy and clear buffer
-#         audio_chunks = list(self.audio_data_buffer)
-#         self.audio_data_buffer.clear()
-#         self.last_audio_time = None
-
-#         try:
-#             # 1) Speech-to-Text
-#             transcript = await self._perform_stt(audio_chunks)
-#             if not transcript or transcript == "...":
-#                 print("No speech detected, skipping turn")
-#                 self.is_processing_turn = False
-#                 return
-                
-#             await self.send_text_message(f"User: {transcript}")
-
-#             # 2) LLM Response
-#             ai_response = await self._generate_llm_response(transcript)
-
-#             # 3) Text-to-Speech
-#             await self._perform_tts(ai_response)
-
-#         except Exception as e:
-#             print(f"Error in audio processing pipeline: {e}")
-#             await self.send_text_message("AI Status: Error processing audio")
-        
-#         finally:
-#             self.is_processing_turn = False
-#             print("Turn complete. Ready for next audio.")
-
-#     async def _perform_stt(self, audio_chunks):
-#         """Convert speech to text using Whisper API"""
-#         if not audio_chunks:
-#             return "..."
-        
-#         # Combine all audio chunks
-#         full_audio_blob = b"".join(audio_chunks)
-#         temp_file_path = None
-
-#         try:
-#             # Load WAV data using pydub
-#             audio = AudioSegment.from_file(BytesIO(full_audio_blob), format="wav")
-            
-#             # Check if audio is too short
-#             if len(audio) < 100:  # Less than 100ms
-#                 print("Audio too short, skipping")
-#                 return "..."
-            
-#             # Export to temporary MP3 file for Whisper
-#             with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
-#                 audio.export(tmp.name, format="mp3")
-#                 temp_file_path = tmp.name
-
-#             # Transcribe using OpenAI Whisper (run in thread to avoid blocking)
-#             def transcribe_sync():
-#                 with open(temp_file_path, "rb") as audio_file:
-#                     response = self.client.audio.transcriptions.create(
-#                         model="whisper-1",
-#                         file=audio_file,
-#                         language="en"  # Optional: specify language
-#                     )
-#                     return response.text
-
-#             transcript = await asyncio.to_thread(transcribe_sync)
-#             print(f"STT Result: {transcript}")
-#             return transcript.strip() if transcript else "..."
-
-#         except Exception as e:
-#             print(f"STT Error: {e}")
-#             return "STT FAILED"
-
-#         finally:
-#             # Clean up temp file
-#             if temp_file_path and os.path.exists(temp_file_path):
-#                 try:
-#                     os.remove(temp_file_path)
-#                 except Exception as e:
-#                     print(f"Error removing temp file: {e}")
-
-#     async def _generate_llm_response(self, transcript):
-#         """Generate AI response using GPT"""
-#         # Add user message to history
-#         self.conversation_history.append({"role": "user", "content": transcript})
-
-#         # Keep conversation history manageable (last 20 messages)
-#         if len(self.conversation_history) > 20:
-#             self.conversation_history = self.conversation_history[-20:]
-
-#         system_prompt = {
-#             "role": "system",
-#             "content": (
-#                 "You are Zoe, a warm, natural conversational AI assistant. "
-#                 "Keep responses concise and human-like (2-3 sentences max). "
-#                 "No markdown formatting. Be friendly and engaging."
-#             )
-#         }
-
-#         messages = [system_prompt] + self.conversation_history
-
-#         def generate_sync():
-#             response = self.client.chat.completions.create(
-#                 model="gpt-4o",
-#                 messages=messages,
-#                 temperature=0.7,
-#                 max_tokens=150  # Keep responses short
-#             )
-#             return response.choices[0].message.content
-
-#         try:
-#             ai_text = await asyncio.to_thread(generate_sync)
-#             self.conversation_history.append({"role": "assistant", "content": ai_text})
-#             print(f"LLM Response: {ai_text}")
-#             return ai_text
-            
-#         except Exception as e:
-#             print(f"LLM Error: {e}")
-#             return "I'm having trouble thinking right now. Could you repeat that?"
-
-#     async def _perform_tts(self, response_text):
-#         """Convert text to speech and send to client"""
-#         await self.send_text_message(f"AI: {response_text}")
-
-#         def tts_sync():
-#             response = self.client.audio.speech.create(
-#                 model="tts-1",
-#                 voice="alloy",
-#                 input=response_text,
-#                 response_format="mp3"
-#             )
-#             return response.content
-
-#         try:
-#             audio_bytes = await asyncio.to_thread(tts_sync)
-            
-#             # Validate MP3 data (check for MP3 header)
-#             if len(audio_bytes) < 10:
-#                 print(f"⚠️ Audio too short: {len(audio_bytes)} bytes")
-#                 return
-                
-#             # Check for valid MP3 header (ID3 or MPEG sync)
-#             header = audio_bytes[:3]
-#             is_valid_mp3 = (header == b'ID3' or 
-#                            (audio_bytes[0] == 0xFF and (audio_bytes[1] & 0xE0) == 0xE0))
-            
-#             if not is_valid_mp3:
-#                 print(f"⚠️ Invalid MP3 header: {header.hex()}")
-#             else:
-#                 print(f"✅ Valid MP3: {len(audio_bytes)} bytes")
-            
-#             # Send complete audio file as base64
-#             base64_audio = base64.b64encode(audio_bytes).decode('utf-8')
-            
-#             await self.send(text_data=json.dumps({
-#                 "type": "tts_audio",
-#                 "audio": base64_audio,
-#                 "complete": True
-#             }))
-                
-#             print(f"📤 TTS sent: {len(audio_bytes)} bytes, base64 length: {len(base64_audio)}")
-            
-#         except Exception as e:
-#             print(f"❌ TTS Error: {e}")
-#             import traceback
-#             traceback.print_exc()
-#             await self.send_text_message("AI Status: Error generating speech")
-
-#     async def send_text_message(self, message):
-#         """Send text message to client"""
-#         await self.send(text_data=json.dumps({
-#             "type": "ai_response",
-#             "message": message
-#         }))
-
-#     async def disconnect(self, close_code):
-#         """Handle WebSocket disconnection"""
-#         print(f"WebSocket Disconnected: {self.channel_name} (code: {close_code})")
-        
-#         # Cancel VAD task if running
-#         if self.vad_task and not self.vad_task.done():
-#             self.vad_task.cancel()
-        
-#         await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
-
-
-
-
-
 import json
 import asyncio
 import os
@@ -294,8 +7,119 @@ from io import BytesIO
 from channels.generic.websocket import AsyncWebsocketConsumer
 from pydub import AudioSegment
 from openai import OpenAI
+from transformers import AutoTokenizer, AutoModelForSequenceClassification
+import torch
 
-VAD_SILENCE_THRESHOLD = 1.5  # seconds of silence before processing
+# Voice Activity Detection Configuration (for compatibility)
+# In real-time mode, we process continuously without waiting for silence
+VAD_SILENCE_THRESHOLD = 0.5  # Reduced for faster response
+
+# Load RoBERTa sentiment analysis model
+try:
+    tokenizer = AutoTokenizer.from_pretrained("chrafay/my-roberta-model")
+    sentiment_model = AutoModelForSequenceClassification.from_pretrained("chrafay/my-roberta-model")
+    sentiment_model.eval()  # Set to evaluation mode
+    print("✅ RoBERTa sentiment model loaded successfully")
+except Exception as e:
+    tokenizer = None
+    sentiment_model = None
+    print(f"❌ Failed to load RoBERTa model: {e}")
+
+def analyze_sentiment(text):
+    """Analyze sentiment of text using RoBERTa model"""
+    if not tokenizer or not sentiment_model:
+        return {"error": "Model not loaded"}
+    
+    try:
+        # Tokenize input
+        inputs = tokenizer(text, return_tensors="pt", truncation=True, max_length=512, padding=True)
+        
+        # Get prediction
+        with torch.no_grad():
+            outputs = sentiment_model(**inputs)
+            logits = outputs.logits
+            probabilities = torch.nn.functional.softmax(logits, dim=-1)
+            predicted_class = torch.argmax(probabilities, dim=-1).item()
+            confidence = probabilities[0][predicted_class].item()
+        
+        # Map class to label (adjust based on your model's classes)
+        labels = ["negative", "neutral", "positive"]  # Common sentiment classes
+        sentiment_label = labels[predicted_class] if predicted_class < len(labels) else f"class_{predicted_class}"
+        
+        return {
+            "sentiment": sentiment_label,
+            "confidence": round(confidence * 100, 2),
+            "class_id": predicted_class
+        }
+    except Exception as e:
+        print(f"❌ Sentiment analysis error: {e}")
+        return {"error": str(e)}
+
+
+class EmotionConsumer(AsyncWebsocketConsumer):
+    async def connect(self):
+        # No room_name needed — use a fixed group or per-user later
+        self.room_group_name = "global_emotions"  # or "emotions"
+
+        await self.channel_layer.group_add(self.room_group_name, self.channel_name)
+        await self.accept()
+
+        print(f"Emotion WebSocket connected: {self.channel_name}")
+
+    async def disconnect(self, close_code):
+        await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
+
+    async def receive(self, text_data):
+        try:
+            data = json.loads(text_data)
+            emotion = data.get("emotion")
+            confidence = data.get("confidence", 0)
+            print(f"Detected emotion: {emotion} ({confidence}%)")
+            # Optionally broadcast to group
+            # await self.channel_layer.group_send(...)
+        except Exception as e:
+            print(f"Error in emotion receive: {e}")
+
+
+
+class SignallingConsumer(AsyncWebsocketConsumer):
+    async def connect(self):
+        self.room_group_name = "room1"
+        await self.channel_layer.group_add(self.room_group_name, self.channel_name)
+        await self.accept()
+        print(f"✅ Signalling WebSocket connected: {self.channel_name}")
+
+    async def disconnect(self, close_code):
+        await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
+        print(f"❌ Signalling WebSocket disconnected: {self.channel_name}")
+
+    async def receive(self, text_data):
+        msg = json.loads(text_data)
+        msg_type = msg.get("type")
+        
+        # Log signaling messages
+        if msg_type == "offer":
+            print(f"📥 Received OFFER from client")
+            if "sdp" in msg.get("offer", {}):
+                sdp = msg["offer"]["sdp"]
+                # Check if audio is in the SDP
+                if "m=audio" in sdp:
+                    print("   ✅ Audio track detected in offer!")
+                else:
+                    print("   ⚠️ No audio track in offer")
+        elif msg_type == "answer":
+            print(f"📤 Received ANSWER from client")
+        elif msg_type == "candidate":
+            print(f"🧊 Received ICE candidate")
+        
+        # Relay signalling messages
+        await self.channel_layer.group_send(
+            self.room_group_name,
+            {"type": "signal.message", "message": msg}
+        )
+
+    async def signal_message(self, event):
+        await self.send(text_data=json.dumps(event["message"]))
 
 
 class VoiceCallConsumer(AsyncWebsocketConsumer):
@@ -304,7 +128,6 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
         super().__init__(*args, **kwargs)
 
         self.audio_data_buffer = []
-        self.is_processing_turn = False
         self.conversation_history = []
         self.video_frame_base64 = None
         self.last_audio_time = None
@@ -314,7 +137,7 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
         self.client = OpenAI()
 
     async def connect(self):
-        self.room_name = "ai_voice_call"
+        self.room_name = self.scope["url_route"]["kwargs"].get("room_name", "default")
         self.room_group_name = "chat_%s" % self.room_name
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
         await self.accept()
@@ -334,17 +157,35 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
                 if msg_type == "audio_data":
                     # Decode base64 audio and add to buffer
                     audio_base64 = data.get("audio")
+                    timestamp = data.get("timestamp", "unknown")
+                    
                     if audio_base64:
                         audio_bytes = base64.b64decode(audio_base64)
                         self.audio_data_buffer.append(audio_bytes)
-                        self.last_audio_time = asyncio.get_event_loop().time()
+                        self.last_audio_time = asyncio.get_running_loop().time()
                         
-                        print(f"📥 Received audio chunk: {len(audio_bytes)} bytes (Buffer size: {len(self.audio_data_buffer)})")
+                        print(f"📥 Received audio chunk: {len(audio_bytes)} bytes (Buffer size: {len(self.audio_data_buffer)}) at {timestamp}")
                         
-                        # Start VAD monitoring if not already running
-                        if not self.vad_task or self.vad_task.done():
-                            self.vad_task = asyncio.create_task(self.monitor_silence())
-                
+                        # Send acknowledgment back to frontend
+                        await self.send(text_data=json.dumps({
+                            "type": "audio_received",
+                            "status": "✓ Audio chunk received at backend",
+                            "chunk_size": len(audio_bytes),
+                            "buffer_size": len(self.audio_data_buffer),
+                            "timestamp": timestamp
+                        }))
+                        
+                        # ─────── REPLACE THIS ENTIRE SECTION IN receive() ───────
+                    # Start/restart VAD monitoring safely
+                    if self.vad_task:
+                        if not self.vad_task.done():
+                            self.vad_task.cancel()  # Cancel any old running task
+                        # Let it be garbage collected
+
+                    # Always start fresh
+                    self.vad_task = asyncio.create_task(self.monitor_silence())
+                    # ─────────────────────────────────────────────────────────────
+                        
                 elif msg_type == "video_frame":
                     self.video_frame_base64 = data.get("frame")
                     print("📹 Received video frame")
@@ -358,83 +199,109 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
         # Handle binary data (if you want to support direct binary in future)
         elif bytes_data:
             self.audio_data_buffer.append(bytes_data)
-            self.last_audio_time = asyncio.get_event_loop().time()
+            self.last_audio_time = asyncio.get_running_loop().time()
             print(f"📥 Received binary audio: {len(bytes_data)} bytes")
             
-            if not self.vad_task or self.vad_task.done():
-                self.vad_task = asyncio.create_task(self.monitor_silence())
-
+            # if not self.vad_task or self.vad_task.done():
+            #     self.vad_task = asyncio.create_task(self.monitor_silence())
+            
+            # # In receive(), when starting VAD task:
+            # if self.vad_task and not self.vad_task.done():
+            #     self.vad_task.cancel()
+            # self.vad_task = asyncio.create_task(self.monitor_silence())
+            
     async def monitor_silence(self):
         """Monitor for silence to detect end of turn"""
-        print("👂 Starting silence monitoring...")
+        print(f"👂 Starting silence monitoring (VAD threshold: {VAD_SILENCE_THRESHOLD}s)")
+        
+        check_count = 0
         
         while True:
             await asyncio.sleep(0.2)  # Check every 200ms
-            
-            if self.is_processing_turn:
-                print("⏸️ Processing in progress, stopping monitor")
-                return  # Stop monitoring during processing
+            check_count += 1
             
             if not self.audio_data_buffer:
-                continue  # No audio yet
+                if check_count % 25 == 0:  # Log every 5 seconds if no data
+                    print(f"⏳ Waiting for audio input...")
+                continue
             
             # Check if silence threshold exceeded
-            current_time = asyncio.get_event_loop().time()
+            current_time = asyncio.get_running_loop().time()
             time_since_last = current_time - self.last_audio_time if self.last_audio_time else 0
+            
+            if check_count % 5 == 0:  # Log every 1 second
+                print(f"⏳ Buffer={len(self.audio_data_buffer)} chunks, Silence={time_since_last:.2f}s")
             
             if self.last_audio_time and time_since_last > VAD_SILENCE_THRESHOLD:
                 # Silence detected - process accumulated audio
-                print(f"🔇 Silence detected ({time_since_last:.2f}s). Processing audio...")
-                if len(self.audio_data_buffer) > 0:
-                    await self.process_audio_for_ai()
-                    return  # Exit monitoring after processing
+                print(f"\n✅ SILENCE DETECTED ({time_since_last:.2f}s)")
+                print(f"📦 Processing {len(self.audio_data_buffer)} audio chunks")
+                
+                # Process in background without blocking new audio
+                asyncio.create_task(self.process_audio_for_ai())
+                return  # Exit monitoring after triggering processing
 
     async def process_audio_for_ai(self):
         """Process accumulated audio through STT -> LLM -> TTS pipeline"""
-        if self.is_processing_turn:
-            print("⚠️ Already processing, skipping...")
-            return
-            
-        self.is_processing_turn = True
-        print(f"🎙️ Starting audio processing pipeline with {len(self.audio_data_buffer)} chunks")
         
-        # Safely copy and clear buffer
+        print("\n🚀 Starting audio processing pipeline...")
+            
+        print("\n" + "="*60)
+        print("🎙️ TURN START: Audio processing pipeline initiated")
+        print("="*60)
+        
+        # Safely copy and clear buffer IMMEDIATELY to allow new audio
         audio_chunks = list(self.audio_data_buffer)
         self.audio_data_buffer.clear()
         self.last_audio_time = None
+        
+        # Restart VAD monitoring immediately for next utterance
+        if not self.vad_task or self.vad_task.done():
+            self.vad_task = asyncio.create_task(self.monitor_silence())
+            print("✅ VAD monitoring restarted for next utterance")
 
         try:
-            # 1) Speech-to-Text
-            print("🔄 Step 1: Speech-to-Text...")
+            # 1) Speech-to-Text (FAST - shows immediately)
+            print("\n📍 STEP 1: Speech-to-Text (Whisper API)")
+            print("-" * 40)
             transcript = await self._perform_stt(audio_chunks)
             
             if not transcript or transcript == "..." or transcript == "STT FAILED":
                 print("⚠️ No valid speech detected, skipping turn")
-                self.is_processing_turn = False
                 return
             
-            # Send transcript to client
-            print(f"✅ TRANSCRIPT (Backend): '{transcript}'")
-            await self.send_text_message(f"You said: {transcript}")
-
-            # 2) LLM Response
-            print("🔄 Step 2: Generating AI response...")
-            ai_response = await self._generate_llm_response(transcript)
-            print(f"✅ AI RESPONSE (Backend): '{ai_response}'")
-
-            # 3) Text-to-Speech
-            print("🔄 Step 3: Text-to-Speech...")
-            await self._perform_tts(ai_response)
+            # Send transcript to client IMMEDIATELY (Real-time streaming)
+            print(f"\n⚡ REAL-TIME TRANSCRIPT")
+            print(f"   Text: '{transcript}'")
+            print(f"   Streaming to frontend...")
+            
+            # Analyze sentiment using RoBERTa model (fast inference)
+            sentiment_result = analyze_sentiment(transcript)
+            print(f"🎭 SENTIMENT: {sentiment_result.get('sentiment', 'N/A')} ({sentiment_result.get('confidence', 0)}%)")
+            
+            # Stream transcript immediately (Gemini-style)
+            await self.send(text_data=json.dumps({
+                "type": "transcript",
+                "text": transcript,
+                "sentiment": sentiment_result,
+                "is_real_time": True,
+                "timestamp": asyncio.get_running_loop().time()
+            }))
+            print(f"   ✓ Streamed to frontend")
+            
+            # NO AI RESPONSE GENERATION (as requested)
+            # In real-time mode, we just stream the transcript
 
         except Exception as e:
-            print(f"❌ Error in audio processing pipeline: {e}")
+            print(f"\n❌ ERROR in audio processing pipeline: {e}")
             import traceback
             traceback.print_exc()
             await self.send_text_message("AI Status: Error processing audio")
         
         finally:
-            self.is_processing_turn = False
-            print("✅ Turn complete. Ready for next audio.\n" + "="*60)
+            print("\n" + "="*60)
+            print("🎙️ TURN COMPLETE")
+            print("="*60 + "\n")
 
     async def _perform_stt(self, audio_chunks):
         """Convert speech to text using Whisper API"""
@@ -459,6 +326,28 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
                 print("⚠️ Audio too short, skipping")
                 return "..."
             
+            # ===== AUDIO PREPROCESSING FOR BETTER ACCURACY =====
+            # 1. Normalize volume (boost quiet audio, reduce loud audio)
+            target_dBFS = -20.0  # Target loudness level
+            change_in_dBFS = target_dBFS - audio.dBFS
+            print(f"📊 Original audio level: {audio.dBFS:.2f} dBFS")
+            print(f"🔧 Applying gain adjustment: {change_in_dBFS:.2f} dB")
+            audio = audio.apply_gain(change_in_dBFS)
+            print(f"✅ Normalized audio level: {audio.dBFS:.2f} dBFS")
+            
+            # 2. Remove leading/trailing silence for better processing
+            audio = audio.strip_silence(
+                silence_len=100,      # Minimum silence length (ms)
+                silence_thresh=-40,   # Silence threshold (dBFS)
+                padding=100           # Keep 100ms padding on edges
+            )
+            print(f"✂️ After silence trimming: {len(audio)}ms")
+            
+            # 3. Ensure mono channel for consistency
+            if audio.channels > 1:
+                audio = audio.set_channels(1)
+                print("🎵 Converted to mono channel")
+            
             # Export to temporary MP3 file for Whisper
             with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
                 audio.export(tmp.name, format="mp3")
@@ -471,9 +360,14 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
                     response = self.client.audio.transcriptions.create(
                         model="whisper-1",
                         file=audio_file,
-                        language="en"  # Optional: specify language
+                        response_format="verbose_json",  # Get confidence scores
+                        temperature=0.0,  # More deterministic (better for accents)
+                        # Removed language parameter to auto-detect (better for accents)
+                        prompt="This is a conversation with an AI mental health assistant. The user may be expressing emotions like sadness, depression, anxiety, or stress."  # Context for better accuracy
                     )
-                    return response.text
+                    # Extract text and confidence
+                    transcript_text = response.text if hasattr(response, 'text') else str(response)
+                    return transcript_text
 
             print("🔄 Calling OpenAI Whisper API...")
             transcript = await asyncio.to_thread(transcribe_sync)
@@ -552,7 +446,7 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
                 input=response_text,
                 response_format="mp3"
             )
-            return response.content
+            return response.read()
 
         try:
             print("🔄 Calling OpenAI TTS API...")
