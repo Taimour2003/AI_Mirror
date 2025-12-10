@@ -35,7 +35,7 @@ export default function VideoDisplay({
   const [isProcessing, setIsProcessing] = useState(false);
   const [transcript, setTranscript] = useState<string>("");
   const [sentiment, setSentiment] = useState<{
-    sentiment: string;
+    emotion: string;
     confidence: number;
   } | null>(null);
 
@@ -299,7 +299,7 @@ export default function VideoDisplay({
               setTranscript(msg.text);
               if (msg.sentiment && !msg.sentiment.error) {
                 setSentiment({
-                  sentiment: msg.sentiment.sentiment,
+                  emotion: msg.sentiment.emotion,
                   confidence: msg.sentiment.confidence
                 });
               }
@@ -729,13 +729,18 @@ export default function VideoDisplay({
                     </p>
                     <div className="flex items-center gap-3">
                       <span className={`text-2xl font-bold capitalize ${
-                        sentiment.sentiment === 'positive' ? 'text-green-400' :
-                        sentiment.sentiment === 'negative' ? 'text-red-400' :
+                        ['joy', 'amusement', 'excitement', 'gratitude', 'love', 'optimism', 'approval', 'admiration', 'caring', 'pride', 'relief'].includes(sentiment.emotion) ? 'text-green-400' :
+                        ['anger', 'annoyance', 'disappointment', 'disapproval', 'disgust', 'embarrassment', 'fear', 'grief', 'nervousness', 'remorse', 'sadness'].includes(sentiment.emotion) ? 'text-red-400' :
                         'text-yellow-400'
                       }`}>
-                        {sentiment.sentiment === 'positive' ? '😄' :
-                         sentiment.sentiment === 'negative' ? '😞' : '😐'}
-                        {' '}{sentiment.sentiment}
+                        {['joy', 'amusement', 'excitement'].includes(sentiment.emotion) ? '😄' :
+                         ['anger', 'annoyance'].includes(sentiment.emotion) ? '😠' :
+                         ['sadness', 'grief', 'disappointment'].includes(sentiment.emotion) ? '😞' :
+                         ['fear', 'nervousness'].includes(sentiment.emotion) ? '😰' :
+                         ['love', 'caring'].includes(sentiment.emotion) ? '🥰' :
+                         ['surprise'].includes(sentiment.emotion) ? '😲' :
+                         ['confusion', 'curiosity'].includes(sentiment.emotion) ? '🤔' : '😐'}
+                        {' '}{sentiment.emotion}
                       </span>
                       <div className="flex-1">
                         <div className="flex justify-between text-xs text-green-300 mb-1">
@@ -745,8 +750,8 @@ export default function VideoDisplay({
                         <div className="w-full bg-black/40 rounded-full h-2 overflow-hidden">
                           <div
                             className={`h-full transition-all duration-300 ${
-                              sentiment.sentiment === 'positive' ? 'bg-green-400' :
-                              sentiment.sentiment === 'negative' ? 'bg-red-400' :
+                              ['joy', 'amusement', 'excitement', 'gratitude', 'love', 'optimism', 'approval', 'admiration', 'caring', 'pride', 'relief'].includes(sentiment.emotion) ? 'bg-green-400' :
+                              ['anger', 'annoyance', 'disappointment', 'disapproval', 'disgust', 'embarrassment', 'fear', 'grief', 'nervousness', 'remorse', 'sadness'].includes(sentiment.emotion) ? 'bg-red-400' :
                               'bg-yellow-400'
                             }`}
                             style={{ width: `${sentiment.confidence}%` }}

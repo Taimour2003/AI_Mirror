@@ -30,7 +30,7 @@ export default function VoiceCallDisplay({
   const [callDuration, setCallDuration] = useState(0);
   const [transcript, setTranscript] = useState<string>("");
   const [sentiment, setSentiment] = useState<{
-    sentiment: string;
+    emotion: string;
     confidence: number;
   } | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<string>("Connecting...");
@@ -198,7 +198,7 @@ export default function VoiceCallDisplay({
             // Update sentiment if available
             if (msg.sentiment && !msg.sentiment.error) {
               setSentiment({
-                sentiment: msg.sentiment.sentiment,
+                emotion: msg.sentiment.emotion,
                 confidence: msg.sentiment.confidence
               });
             }
@@ -426,16 +426,21 @@ export default function VoiceCallDisplay({
                 {/* Sentiment Analysis Display */}
                 {sentiment && (
                   <div className="mt-3 pt-3 border-t border-neutral-200">
-                    <p className="text-xs text-neutral-500 mb-2">🎭 Sentiment Analysis</p>
+                    <p className="text-xs text-neutral-500 mb-2">🎭 Sentiment Analysis (RoBERTa)</p>
                     <div className="flex items-center gap-3">
                       <span className={`text-xl font-bold capitalize ${
-                        sentiment.sentiment === 'positive' ? 'text-green-600' :
-                        sentiment.sentiment === 'negative' ? 'text-red-600' :
+                        ['joy', 'amusement', 'excitement', 'gratitude', 'love', 'optimism', 'approval', 'admiration', 'caring', 'pride', 'relief'].includes(sentiment.emotion) ? 'text-green-600' :
+                        ['anger', 'annoyance', 'disappointment', 'disapproval', 'disgust', 'embarrassment', 'fear', 'grief', 'nervousness', 'remorse', 'sadness'].includes(sentiment.emotion) ? 'text-red-600' :
                         'text-yellow-600'
                       }`}>
-                        {sentiment.sentiment === 'positive' ? '😄' :
-                         sentiment.sentiment === 'negative' ? '😞' : '😐'}
-                        {' '}{sentiment.sentiment}
+                        {['joy', 'amusement', 'excitement'].includes(sentiment.emotion) ? '😄' :
+                         ['anger', 'annoyance'].includes(sentiment.emotion) ? '😠' :
+                         ['sadness', 'grief', 'disappointment'].includes(sentiment.emotion) ? '😞' :
+                         ['fear', 'nervousness'].includes(sentiment.emotion) ? '😰' :
+                         ['love', 'caring'].includes(sentiment.emotion) ? '🥰' :
+                         ['surprise'].includes(sentiment.emotion) ? '😲' :
+                         ['confusion', 'curiosity'].includes(sentiment.emotion) ? '🤔' : '😐'}
+                        {' '}{sentiment.emotion}
                       </span>
                       <div className="flex-1">
                         <div className="flex justify-between text-xs text-neutral-500 mb-1">
@@ -445,8 +450,8 @@ export default function VoiceCallDisplay({
                         <div className="w-full bg-neutral-200 rounded-full h-1.5 overflow-hidden">
                           <div
                             className={`h-full transition-all duration-300 ${
-                              sentiment.sentiment === 'positive' ? 'bg-green-500' :
-                              sentiment.sentiment === 'negative' ? 'bg-red-500' :
+                              ['joy', 'amusement', 'excitement', 'gratitude', 'love', 'optimism', 'approval', 'admiration', 'caring', 'pride', 'relief'].includes(sentiment.emotion) ? 'bg-green-500' :
+                              ['anger', 'annoyance', 'disappointment', 'disapproval', 'disgust', 'embarrassment', 'fear', 'grief', 'nervousness', 'remorse', 'sadness'].includes(sentiment.emotion) ? 'bg-red-500' :
                               'bg-yellow-500'
                             }`}
                             style={{ width: `${sentiment.confidence}%` }}

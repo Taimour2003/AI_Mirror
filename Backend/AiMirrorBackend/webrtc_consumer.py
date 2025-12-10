@@ -8,8 +8,60 @@ import av
 import numpy as np
 import tempfile
 import os
+from transformers import AutoTokenizer, AutoModelForSequenceClassification
+import torch
 
 logger = logging.getLogger(__name__)
+
+# Load RoBERTa sentiment analysis model
+try:
+    tokenizer = AutoTokenizer.from_pretrained("chrafay/my-roberta-model")
+    sentiment_model = AutoModelForSequenceClassification.from_pretrained("chrafay/my-roberta-model")
+    sentiment_model.eval()  # Set to evaluation mode
+    logger.info("✅ RoBERTa sentiment model loaded successfully")
+except Exception as e:
+    tokenizer = None
+    sentiment_model = None
+    logger.error(f"❌ Failed to load RoBERTa model: {e}")
+
+def analyze_sentiment(text):
+    """Analyze sentiment of text using RoBERTa model"""
+    if not tokenizer or not sentiment_model:
+        return {"error": "Model not loaded"}
+    
+    try:
+        # Tokenize input
+        inputs = tokenizer(text, return_tensors="pt", truncation=True, max_length=512, padding=True)
+        
+        # Get prediction
+        with torch.no_grad():
+            outputs = sentiment_model(**inputs)
+            logits = outputs.logits
+            probabilities = torch.nn.functional.softmax(logits, dim=-1)
+            predicted_class = torch.argmax(probabilities, dim=-1).item()
+            confidence = probabilities[0][predicted_class].item()
+        
+        # GoEmotions label mapping (28 emotions)
+        GOEMOTIONS_LABELS = {
+            0: 'admiration', 1: 'amusement', 2: 'anger', 3: 'annoyance',
+            4: 'approval', 5: 'caring', 6: 'confusion', 7: 'curiosity',
+            8: 'desire', 9: 'disappointment', 10: 'disapproval', 11: 'disgust',
+            12: 'embarrassment', 13: 'excitement', 14: 'fear', 15: 'gratitude',
+            16: 'grief', 17: 'joy', 18: 'love', 19: 'nervousness',
+            20: 'optimism', 21: 'pride', 22: 'realization', 23: 'relief',
+            24: 'remorse', 25: 'sadness', 26: 'surprise', 27: 'neutral'
+        }
+        
+        emotion_label = GOEMOTIONS_LABELS.get(predicted_class, f"unknown_{predicted_class}")
+        
+        return {
+            "emotion": emotion_label,
+            "confidence": round(confidence * 100, 2),
+            "class_id": predicted_class
+        }
+    except Exception as e:
+        logger.error(f"❌ Sentiment analysis error: {e}")
+        return {"error": str(e)}
 
 
 class AudioProcessor(MediaStreamTrack):
@@ -132,10 +184,15 @@ class AudioProcessor(MediaStreamTrack):
                             text = recognizer.recognize_google(audio_data, language='en-US', show_all=False)
                         logger.info(f"🗣️ TRANSCRIBED TEXT: '{text}'")
                         
-                        # Send transcript back to frontend
+                        # Analyze sentiment using RoBERTa model
+                        sentiment_result = analyze_sentiment(text)
+                        logger.info(f"😊 SENTIMENT: {sentiment_result}")
+                        
+                        # Send transcript and sentiment back to frontend
                         await self.consumer.send(text_data=json.dumps({
                             "type": "transcript",
                             "text": text,
+                            "sentiment": sentiment_result,
                             "timestamp": asyncio.get_event_loop().time()
                         }))
                         
