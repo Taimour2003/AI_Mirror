@@ -25,9 +25,9 @@ class AudioProcessor(MediaStreamTrack):
         self.last_audio_time = None
         self.is_processing = False
         self.frame_count = 0
-        self.silence_threshold = 1.5  # Process after 1.5 seconds of silence
+        self.silence_threshold = 0.8  # Process after 0.8 seconds of silence (faster response)
         self.min_frames = 20  # Minimum frames (0.4 seconds) before processing
-        self.max_frames = 300  # Maximum buffer size (6 seconds)
+        self.max_frames = 200  # Maximum buffer size (4 seconds - handles longer speech)
         logger.info("🎤 AudioProcessor initialized with adaptive processing")
         
         # Start background task to check for silence
@@ -36,7 +36,7 @@ class AudioProcessor(MediaStreamTrack):
     async def _silence_checker(self):
         """Background task to check for silence and trigger processing"""
         while True:
-            await asyncio.sleep(0.5)  # Check every 500ms
+            await asyncio.sleep(0.3)  # Check every 300ms for faster response
             
             if not self.is_processing and self.last_audio_time and len(self.audio_buffer) >= self.min_frames:
                 time_since_last_audio = asyncio.get_event_loop().time() - self.last_audio_time
@@ -89,8 +89,8 @@ class AudioProcessor(MediaStreamTrack):
             with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp_file:
                 tmp_path = tmp_file.name
                 output = av.open(tmp_path, mode='w')
-                # Use the native sample rate from WebRTC (48000 Hz)
-                stream = output.add_stream('pcm_s16le', rate=48000, layout='mono')
+                # Use 16kHz sample rate for better speech recognition (Google's preferred format)
+                stream = output.add_stream('pcm_s16le', rate=16000, layout='mono')
                 
                 for frame in audio_frames:
                     for packet in stream.encode(frame):
@@ -111,17 +111,25 @@ class AudioProcessor(MediaStreamTrack):
                 try:
                     import speech_recognition as sr
                     recognizer = sr.Recognizer()
-                    # Very low threshold to catch all speech
-                    recognizer.energy_threshold = 100  # Much lower for normal speech
-                    recognizer.dynamic_energy_threshold = False  # Disable auto-adjustment
-                    recognizer.pause_threshold = 0.5  # Shorter pause detection
+                    # Optimized settings for better accuracy
+                    recognizer.energy_threshold = 300  # Higher threshold for clearer speech detection
+                    recognizer.dynamic_energy_threshold = True  # Enable auto-adjustment for varying speech
+                    recognizer.pause_threshold = 0.8  # Allow pauses within long sentences
                     
                     with sr.AudioFile(tmp_path) as source:
-                        # Minimal ambient noise adjustment to preserve speech
-                        recognizer.adjust_for_ambient_noise(source, duration=0.1)
+                        # Better ambient noise adjustment for cleaner audio
+                        recognizer.adjust_for_ambient_noise(source, duration=0.5)
                         audio_data = recognizer.record(source)
-                        # Try with show_all parameter to get more results
-                        text = recognizer.recognize_google(audio_data, show_all=False)
+                        # Use language hint and prefer alternatives for better accuracy
+                        result = recognizer.recognize_google(audio_data, language='en-US', show_all=True)
+                        
+                        # Get the best transcript from alternatives
+                        if result and 'alternative' in result:
+                            text = result['alternative'][0]['transcript']
+                            confidence = result['alternative'][0].get('confidence', 0)
+                            logger.info(f"🗣️ TRANSCRIBED TEXT: '{text}' (confidence: {confidence:.2f})")
+                        else:
+                            text = recognizer.recognize_google(audio_data, language='en-US', show_all=False)
                         logger.info(f"🗣️ TRANSCRIBED TEXT: '{text}'")
                         
                         # Send transcript back to frontend
