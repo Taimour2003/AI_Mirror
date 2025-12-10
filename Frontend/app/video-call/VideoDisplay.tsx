@@ -38,6 +38,7 @@ export default function VideoDisplay({
     emotion: string;
     confidence: number;
   } | null>(null);
+  const [aiResponse, setAiResponse] = useState<string>("");
 
   // WebSocket and WebRTC refs
   const emotionWsRef = useRef<WebSocket | null>(null);
@@ -295,6 +296,7 @@ export default function VideoDisplay({
               // Received transcript from backend
               console.log("⚡ Real-time transcript:", msg.text);
               console.log("🎭 Sentiment:", msg.sentiment);
+              console.log("🤖 AI Response:", msg.ai_response);
               setIsProcessing(false);
               setTranscript(msg.text);
               if (msg.sentiment && !msg.sentiment.error) {
@@ -302,6 +304,29 @@ export default function VideoDisplay({
                   emotion: msg.sentiment.emotion,
                   confidence: msg.sentiment.confidence
                 });
+              }
+              
+              // Handle AI response with text-to-speech
+              if (msg.ai_response) {
+                setAiResponse(msg.ai_response);
+                setIsAISpeaking(true);
+                
+                // Use browser's Web Speech API for text-to-speech
+                const utterance = new SpeechSynthesisUtterance(msg.ai_response);
+                utterance.rate = 0.9; // Slightly slower for clarity
+                utterance.pitch = 1.0;
+                utterance.volume = 1.0;
+                
+                utterance.onend = () => {
+                  setIsAISpeaking(false);
+                };
+                
+                utterance.onerror = (error) => {
+                  console.error("❌ Text-to-speech error:", error);
+                  setIsAISpeaking(false);
+                };
+                
+                window.speechSynthesis.speak(utterance);
               }
             } else if (msg.type === "error") {
               // Handle error messages
@@ -412,7 +437,7 @@ export default function VideoDisplay({
               )
               .withFaceExpressions();
 
-            if (detections.length > 0) {
+            if (detections.length > 0 && canvasRef.current) {
               const displaySize = {
                 width: videoWidth,
                 height: videoHeight,
@@ -759,6 +784,31 @@ export default function VideoDisplay({
                         </div>
                       </div>
                     </div>
+                  </div>
+                )}
+                
+                {/* AI Response Display */}
+                {aiResponse && (
+                  <div className="mt-4 p-4 bg-gradient-to-br from-blue-900/40 to-purple-900/40 rounded-lg border border-blue-400/30">
+                    <p className="text-xs text-blue-300 font-semibold mb-2 flex items-center gap-2">
+                      🤖 AI Response (DeepSeek)
+                      {isAISpeaking && (
+                        <span className="flex gap-1">
+                          <span className="w-1 h-3 bg-blue-400 rounded-full animate-pulse"></span>
+                          <span className="w-1 h-3 bg-blue-400 rounded-full animate-pulse" style={{animationDelay: '0.2s'}}></span>
+                          <span className="w-1 h-3 bg-blue-400 rounded-full animate-pulse" style={{animationDelay: '0.4s'}}></span>
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-base text-white leading-relaxed italic">
+                      &ldquo;{aiResponse}&rdquo;
+                    </p>
+                    {isAISpeaking && (
+                      <p className="text-xs text-blue-300 mt-2 flex items-center gap-2">
+                        <span className="inline-block w-2 h-2 bg-blue-400 rounded-full animate-pulse"></span>
+                        AI is speaking...
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
