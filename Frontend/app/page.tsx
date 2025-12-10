@@ -326,13 +326,13 @@ export default function Home() {
             </div>
 
             <div className="flex gap-8 text-sm font-medium text-neutral-600">
-              <a href="#" className="hover:text-primary-900 transition-colors">
+              <a href="/privacy" className="hover:text-primary-900 transition-colors">
                 Privacy Policy
               </a>
-              <a href="#" className="hover:text-primary-900 transition-colors">
+              <a href="/terms" className="hover:text-primary-900 transition-colors">
                 Terms of Service
               </a>
-              <a href="#" className="hover:text-primary-900 transition-colors">
+              <a href="/support" className="hover:text-primary-900 transition-colors">
                 Support
               </a>
             </div>

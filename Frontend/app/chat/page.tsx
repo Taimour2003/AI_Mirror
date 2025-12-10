@@ -12,6 +12,12 @@ interface Message {
   content: string;
   timestamp: Date;
   emotion?: string;
+  emotions?: Array<{ label: string; score: number }>;
+}
+
+interface EmotionData {
+  label: string;
+  score: number;
 }
 
 export default function ChatPage() {
@@ -28,6 +34,9 @@ export default function ChatPage() {
     },
   ]);
   const [inputMessage, setInputMessage] = useState("");
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [currentEmotion, setCurrentEmotion] = useState<string>("Calm & Reflective");
+  const [emotionScore, setEmotionScore] = useState<number>(85);
 
   // 🔐 Auth guard
   useEffect(() => {
@@ -36,18 +45,76 @@ export default function ChatPage() {
     }
   }, [status, router]);
 
-  const handleSend = () => {
+  const analyzeEmotion = async (text: string) => {
+    try {
+      const response = await fetch('http://127.0.0.1:8000/api/emotion-analysis/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ text }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Emotion analysis failed');
+      }
+
+      const data = await response.json();
+      return data;
+    } catch (error) {
+      console.error('Error analyzing emotion:', error);
+      return null;
+    }
+  };
+
+  const handleSend = async () => {
     if (!inputMessage.trim()) return;
 
+    const userMessageContent = inputMessage;
+    setInputMessage("");
+    setIsAnalyzing(true);
+
+    // Add user message
     const newMessage: Message = {
       id: Date.now().toString(),
       type: "user",
-      content: inputMessage,
+      content: userMessageContent,
       timestamp: new Date(),
     };
 
     setMessages((prev) => [...prev, newMessage]);
-    setInputMessage("");
+
+    // Analyze emotion
+    const emotionData = await analyzeEmotion(userMessageContent);
+
+    if (emotionData && emotionData.emotions) {
+      // Update message with emotion data
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === newMessage.id
+            ? { ...msg, emotions: emotionData.emotions, emotion: emotionData.top_emotion }
+            : msg
+        )
+      );
+
+      // Update current emotion state
+      setCurrentEmotion(emotionData.top_emotion || "Neutral");
+      setEmotionScore(emotionData.emotions[0]?.score || 0);
+
+      // Simulate AI response (you can connect to your AI backend here)
+      setTimeout(() => {
+        const aiResponse: Message = {
+          id: (Date.now() + 1).toString(),
+          type: "ai",
+          content: `I understand you're feeling ${emotionData.top_emotion.toLowerCase()}. Tell me more about what's on your mind.`,
+          timestamp: new Date(),
+        };
+        setMessages((prev) => [...prev, aiResponse]);
+        setIsAnalyzing(false);
+      }, 1000);
+    } else {
+      setIsAnalyzing(false);
+    }
   };
 
   const handleLogout = async () => {
@@ -186,10 +253,36 @@ export default function ChatPage() {
                           <p className="text-sm leading-relaxed">
                             {message.content}
                           </p>
-                          {message.emotion && (
-                            <span className="inline-block mt-3 px-4 py-1.5 text-xs font-semibold bg-white/90 backdrop-blur-sm border border-primary-200 rounded-xl text-primary-900 shadow-sm">
-                              {message.emotion}
-                            </span>
+                          {message.emotions && message.emotions.length > 0 && (
+                            <div className="mt-4 p-3 bg-white/95 backdrop-blur-sm border border-neutral-200 rounded-xl">
+                              <p className="text-xs font-bold text-neutral-600 mb-2 uppercase tracking-wider">
+                                Detected Emotions
+                              </p>
+                              <div className="space-y-2">
+                                {message.emotions.map((emotion, idx) => (
+                                  <div key={idx} className="flex items-center gap-2">
+                                    <span className="text-xs font-semibold text-neutral-700 w-20 capitalize">
+                                      {emotion.label}
+                                    </span>
+                                    <div className="flex-1 bg-neutral-200 rounded-full h-2 overflow-hidden">
+                                      <div
+                                        className={`h-full rounded-full transition-all duration-500 ${
+                                          idx === 0
+                                            ? "bg-gradient-to-r from-primary-500 to-primary-700"
+                                            : idx === 1
+                                            ? "bg-gradient-to-r from-sage-400 to-sage-600"
+                                            : "bg-gradient-to-r from-neutral-400 to-neutral-600"
+                                        }`}
+                                        style={{ width: `${emotion.score}%` }}
+                                      />
+                                    </div>
+                                    <span className="text-xs font-bold text-neutral-900 w-12 text-right">
+                                      {emotion.score}%
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
                           )}
                         </div>
                         <span
@@ -225,10 +318,14 @@ export default function ChatPage() {
               />
               <button
                 onClick={handleSend}
-                disabled={!inputMessage.trim()}
+                disabled={!inputMessage.trim() || isAnalyzing}
                 className="px-7 py-5 bg-gradient-to-br from-primary-900 to-primary-700 text-white rounded-2xl hover:shadow-2xl disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 flex items-center gap-2 hover:scale-105 disabled:hover:scale-100"
               >
-                <Send className="w-6 h-6" />
+                {isAnalyzing ? (
+                  <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <Send className="w-6 h-6" />
+                )}
               </button>
             </div>
             <p className="text-xs text-neutral-500 mt-3 px-2">
@@ -254,15 +351,17 @@ export default function ChatPage() {
                   Current Mood
                 </p>
                 <div className="flex items-center gap-3 mb-3">
-                  <div className="w-3 h-3 bg-sage-500 rounded-full animate-pulse shadow-lg" />
-                  <p className="text-xl font-bold text-neutral-900">
-                    Calm & Reflective
+                  <div className={`w-3 h-3 rounded-full shadow-lg ${
+                    isAnalyzing ? "animate-pulse bg-yellow-500" : "bg-sage-500"
+                  }`} />
+                  <p className="text-xl font-bold text-neutral-900 capitalize">
+                    {isAnalyzing ? "Analyzing..." : currentEmotion}
                   </p>
                 </div>
                 <div className="w-full bg-neutral-100 rounded-full h-2 overflow-hidden">
                   <motion.div
                     initial={{ width: 0 }}
-                    animate={{ width: "85%" }}
+                    animate={{ width: `${emotionScore}%` }}
                     transition={{ duration: 1, ease: "easeOut" }}
                     className="h-full bg-gradient-to-r from-sage-400 to-sage-600 rounded-full"
                   />

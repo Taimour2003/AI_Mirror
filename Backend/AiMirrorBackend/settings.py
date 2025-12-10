@@ -34,7 +34,7 @@ INSTALLED_APPS = [
     'daphne',  # Must be first for Channels
     'rest_framework',#
     'rest_framework_simplejwt',#
-    'corsheaders',
+    'corsheaders',  # django-cors-headers
     'channels',
     'api',
     'django.contrib.admin',

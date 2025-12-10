@@ -310,34 +310,81 @@ export default function DashboardPage() {
             transition={{ delay: 0.3, duration: 0.6 }}
             className="lg:col-span-1"
           >
-            <div className="bg-white border border-neutral-200 rounded-2xl p-7 shadow-lg h-full">
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-xl font-semibold text-neutral-900">
-                  Weekly Mood
-                </h3>
-                <Heart className="w-5 h-5 text-sage-600" />
-              </div>
+            <div className="bg-gradient-to-br from-white to-sage-50/30 border border-neutral-200 rounded-2xl p-7 shadow-lg h-full relative overflow-hidden">
+              {/* Background decoration */}
+              <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-sage-200/20 to-transparent rounded-full blur-3xl"></div>
+              
+              <div className="relative z-10">
+                <div className="flex items-center justify-between mb-6">
+                  <div>
+                    <h3 className="text-xl font-semibold text-neutral-900 mb-1">
+                      Weekly Mood
+                    </h3>
+                    <p className="text-xs text-neutral-500">Track your emotional journey</p>
+                  </div>
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sage-400 to-sage-600 flex items-center justify-center shadow-md">
+                    <Heart className="w-5 h-5 text-white" />
+                  </div>
+                </div>
 
-              <div className="flex items-end justify-between h-40 gap-2 mb-4">
-                {weeklyMood.map((day, i) => (
-                  <motion.div
-                    key={i}
-                    initial={{ height: 0 }}
-                    animate={{ height: `${day.value}%` }}
-                    transition={{
-                      delay: 0.5 + i * 0.05,
-                      duration: 0.6,
-                      ease: "easeOut",
-                    }}
-                    className="flex-1 bg-gradient-to-t from-sage-400 to-sage-600 rounded-t-lg"
-                  />
-                ))}
-              </div>
+                <div className="flex items-end justify-between h-48 gap-3 mb-4 px-2">
+                  {weeklyMood.map((day, i) => {
+                    const colors = [
+                      'from-primary-400 to-primary-600',
+                      'from-sage-400 to-sage-600',
+                      'from-primary-500 to-sage-500',
+                      'from-sage-500 to-primary-500',
+                      'from-primary-400 to-primary-600',
+                      'from-sage-400 to-sage-600',
+                      'from-primary-500 to-sage-500'
+                    ];
+                    return (
+                      <div key={i} className="flex-1 flex flex-col items-center gap-2 group">
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: `${day.value}%`, opacity: 1 }}
+                          transition={{
+                            delay: 0.5 + i * 0.08,
+                            duration: 0.7,
+                            ease: "easeOut",
+                          }}
+                          className={`relative w-full bg-gradient-to-t ${colors[i]} rounded-lg shadow-md group-hover:shadow-lg transition-shadow cursor-pointer`}
+                        >
+                          {/* Shine effect */}
+                          <div className="absolute inset-0 bg-gradient-to-t from-transparent to-white/20 rounded-lg"></div>
+                          
+                          {/* Value tooltip on hover */}
+                          <div className="absolute -top-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-neutral-900 text-white text-xs px-2 py-1 rounded whitespace-nowrap">
+                            {day.value}%
+                          </div>
+                        </motion.div>
+                        <span className="text-xs font-semibold text-neutral-600 group-hover:text-neutral-900 transition-colors">
+                          {day.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
 
-              <div className="flex justify-between text-xs font-semibold text-neutral-500">
-                {weeklyMood.map((day, i) => (
-                  <span key={i}>{day.label}</span>
-                ))}
+                {/* Average mood indicator */}
+                <div className="mt-4 pt-4 border-t border-neutral-200">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-neutral-600">Average Mood</span>
+                    <div className="flex items-center gap-2">
+                      <div className="h-2 w-24 bg-neutral-200 rounded-full overflow-hidden">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${weeklyMood.reduce((acc, day) => acc + day.value, 0) / weeklyMood.length}%` }}
+                          transition={{ delay: 1.2, duration: 0.8 }}
+                          className="h-full bg-gradient-to-r from-sage-500 to-primary-500"
+                        />
+                      </div>
+                      <span className="font-semibold text-sage-700">
+                        {Math.round(weeklyMood.reduce((acc, day) => acc + day.value, 0) / weeklyMood.length)}%
+                      </span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </motion.section>

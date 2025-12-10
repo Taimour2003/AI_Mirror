@@ -523,31 +523,38 @@ export default function VideoDisplay({
   }, []);
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-gradient-to-br from-slate-900 via-black to-slate-900 p-4">
+    <div className="flex flex-col h-screen overflow-hidden bg-neutral-50 p-4">
+      {/* Subtle background gradient */}
+      <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
+        <div className="absolute inset-0 bg-gradient-to-br from-primary-50 via-neutral-50 to-sage-50 opacity-60"></div>
+        <div className="absolute -top-1/3 left-1/2 w-[800px] h-[800px] bg-gradient-radial from-primary-300/30 to-transparent rounded-full blur-3xl animate-pulse"></div>
+        <div className="absolute -bottom-1/3 right-1/4 w-[600px] h-[600px] bg-gradient-radial from-sage-300/20 to-transparent rounded-full blur-3xl"></div>
+      </div>
+
       {/* Header */}
-      <div className="flex justify-between items-center p-4 mb-4 bg-gradient-to-r from-cyan-900/20 to-purple-900/20 rounded-lg border border-cyan-500/30 backdrop-blur-sm flex-shrink-0">
+      <div className="relative z-10 flex justify-between items-center p-4 mb-4 bg-white/70 backdrop-blur-xl rounded-lg border border-neutral-200 shadow-sm flex-shrink-0">
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-cyan-400 to-purple-400 bg-clip-text text-transparent">
+          <h1 className="text-2xl font-bold text-neutral-900">
             🎙️ Facial Expression Detection
           </h1>
-          <p className="text-xs text-gray-400 mt-1">
+          <p className="text-xs text-neutral-500 mt-1">
             Connected with {avatar.name}
           </p>
         </div>
         <button
           onClick={onEndCall}
-          className="px-8 py-3 bg-gradient-to-r from-red-600 to-red-700 text-white rounded-full font-semibold hover:from-red-700 hover:to-red-800 transition-all transform hover:scale-105 shadow-lg shadow-red-500/50"
+          className="px-8 py-3 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-xl font-semibold hover:from-red-600 hover:to-red-700 transition-all transform hover:scale-105 shadow-lg"
         >
-          ❌ End Call
+          End Call
         </button>
       </div>
 
       {/* Main Content - Two Column Layout */}
-      <div className="flex flex-1 gap-4 overflow-hidden min-h-0">
+      <div className="relative z-10 flex flex-1 gap-4 overflow-hidden min-h-0">
         {/* LEFT SIDE - User Video with Expression Detection */}
         <div className="flex-1 flex flex-col gap-4 min-h-0">
           {/* User Video Feed */}
-          <div className="flex-1 rounded-2xl overflow-hidden shadow-2xl relative bg-gray-900 border-2 border-indigo-500/50 hover:border-indigo-400/80 transition-all">
+          <div className="flex-1 rounded-2xl overflow-hidden shadow-2xl relative bg-neutral-100 border-2 border-primary-300 hover:border-primary-400 transition-all">
             <video
               ref={videoRef}
               className="w-full h-full object-cover"
@@ -570,30 +577,30 @@ export default function VideoDisplay({
             />
 
             {/* Video overlay gradient */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent pointer-events-none"></div>
+            <div className="absolute inset-0 bg-gradient-to-t from-neutral-900/20 to-transparent pointer-events-none"></div>
 
             {/* User Label */}
-            <div className="absolute bottom-4 left-4 text-white p-3 bg-gradient-to-r from-indigo-900/80 to-black/60 rounded-lg border border-indigo-400/50 backdrop-blur-sm font-semibold">
+            <div className="absolute bottom-4 left-4 text-neutral-900 p-3 bg-white/80 backdrop-blur-sm rounded-lg border border-neutral-200 shadow-lg font-semibold">
               👤 {userName}
             </div>
           </div>
 
           {/* User Facial Expression Info */}
-          <div className="bg-gradient-to-r from-indigo-900/40 to-black/60 p-4 rounded-lg border-2 border-indigo-500/50 backdrop-blur-sm shadow-lg flex-shrink-0">
+          <div className="bg-white/80 backdrop-blur-sm p-4 rounded-lg border border-neutral-200 shadow-lg flex-shrink-0">
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <p className="text-xs text-indigo-300 font-semibold mb-1">
+                <p className="text-xs text-neutral-500 font-semibold mb-1">
                   😊 Current Expression
                 </p>
-                <p className="text-2xl font-bold text-indigo-300 capitalize">
+                <p className="text-2xl font-bold text-primary-700 capitalize">
                   {userEmotion}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-indigo-300 font-semibold mb-1">
+                <p className="text-xs text-neutral-500 font-semibold mb-1">
                   📊 Confidence
                 </p>
-                <p className="text-2xl font-bold text-green-400">
+                <p className="text-2xl font-bold text-green-600">
                   {userEmotionConfidence}%
                 </p>
               </div>
@@ -601,39 +608,39 @@ export default function VideoDisplay({
           </div>
 
           {/* Camera Status */}
-          <div className="bg-gradient-to-r from-green-900/40 to-emerald-900/40 p-4 rounded-lg border border-green-500/50 backdrop-blur-sm flex-shrink-0">
+          <div className="bg-gradient-to-r from-sage-50 to-primary-50 p-4 rounded-lg border border-sage-200 backdrop-blur-sm shadow-sm flex-shrink-0">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div
                   className={`w-3 h-3 rounded-full ${
-                    isCameraReady ? "bg-green-400 animate-pulse" : "bg-red-400"
+                    isCameraReady ? "bg-green-500 animate-pulse" : "bg-red-500"
                   }`}
                 ></div>
                 <p
                   className={`font-semibold ${
-                    isCameraReady ? "text-green-400" : "text-red-400"
+                    isCameraReady ? "text-green-600" : "text-red-600"
                   }`}
                 >
                   {isCameraReady ? "✓ Camera Ready" : "⏳ Loading..."}
                 </p>
               </div>
-              <p className="text-xs text-gray-400">Face Detection Active</p>
+              <p className="text-xs text-neutral-500">Face Detection Active</p>
             </div>
           </div>
         </div>
 
         {/* RIGHT SIDE - AI Agent */}
-        <div className="flex-1 flex flex-col gap-4 min-h-0">
+        <div className="flex-1 flex flex-col gap-4 min-h-0 overflow-hidden">
           {/* AI Avatar Display */}
-          <div className="flex-1 flex flex-col items-center justify-center rounded-2xl shadow-2xl bg-gradient-to-br from-purple-900/30 to-black/40 border-2 border-purple-500/50 hover:border-purple-400/80 transition-all p-8 backdrop-blur-sm overflow-y-auto relative">
+          <div className="flex-1 flex flex-col items-center rounded-2xl shadow-2xl bg-gradient-to-br from-white/60 to-sage-50/40 backdrop-blur-sm border-2 border-sage-300 hover:border-sage-400 transition-all p-8 overflow-y-auto relative">
             
             {/* Hidden remote video/audio elements */}
             <video ref={remoteVideoRef} autoPlay playsInline className="hidden" />
             <audio ref={remoteAudioRef} autoPlay />
             
             <div className={`relative w-56 h-56 mb-8 rounded-full overflow-hidden border-4 ${
-              isAISpeaking ? 'border-green-400 animate-pulse' : 'border-purple-400'
-            } bg-gradient-to-br from-purple-500 via-pink-500 to-purple-600 flex items-center justify-center shadow-2xl shadow-purple-500/50 hover:scale-105 transition-transform flex-shrink-0`}>
+              isAISpeaking ? 'border-green-500 animate-pulse' : 'border-sage-400'
+            } bg-gradient-to-br from-sage-400 via-primary-500 to-sage-500 flex items-center justify-center shadow-2xl hover:scale-105 transition-transform flex-shrink-0 ring-4 ring-sage-100`}>
               <span className="text-8xl drop-shadow-lg">🤖</span>
               {isAISpeaking && (
                 <div className="absolute bottom-2 right-2 bg-green-500 rounded-full p-2 animate-pulse">
@@ -641,61 +648,61 @@ export default function VideoDisplay({
                 </div>
               )}
             </div>
-            <h2 className="text-5xl font-bold text-white text-center mb-2 flex-shrink-0">
+            <h2 className="text-4xl font-bold text-neutral-900 text-center mb-2 flex-shrink-0">
               {avatar.name}
             </h2>
-            <p className="text-sm text-gray-400 mb-8 flex-shrink-0">
+            <p className="text-sm text-neutral-500 mb-8 flex-shrink-0">
               AI Assistant
             </p>
 
             {/* Info Box */}
-            <div className="p-5 bg-gradient-to-br from-purple-900/40 to-black/60 rounded-xl w-full border-2 border-purple-400/50 backdrop-blur-sm shadow-lg flex-shrink-0">
-              <p className="text-xs text-purple-300 font-semibold mb-3 uppercase tracking-widest">
+            <div className="p-5 bg-white/80 backdrop-blur-sm rounded-xl w-full border border-neutral-200 shadow-lg flex-shrink-0">
+              <p className="text-xs text-neutral-600 font-semibold mb-3 uppercase tracking-widest">
                 ⚡ Real-Time Status
               </p>
-              <div className="space-y-2 text-sm text-gray-200">
+              <div className="space-y-2 text-sm text-neutral-700">
                 <p>
                   • Video streaming:{" "}
-                  <span className="text-green-400">Active</span>
+                  <span className="text-green-600 font-semibold">Active</span>
                 </p>
                 <p>
                   • Audio streaming:{" "}
-                  <span className={audioLevel > 10 ? "text-green-400" : "text-gray-400"}>
+                  <span className={audioLevel > 10 ? "text-green-600 font-semibold" : "text-neutral-400"}>
                     {audioLevel > 10 ? "⚡ Transmitting" : "Silent"}
                   </span>
                 </p>
                 <p>
                   • Processing:{" "}
-                  <span className={isProcessing ? "text-yellow-400 animate-pulse" : "text-green-400"}>
+                  <span className={isProcessing ? "text-yellow-600 animate-pulse font-semibold" : "text-green-600 font-semibold"}>
                     {isProcessing ? "⚡ Analyzing..." : "✓ Ready"}
                   </span>
                 </p>
                 <p>
                   • Facial detection:{" "}
-                  <span className="text-green-400">Running</span>
+                  <span className="text-green-600 font-semibold">Running</span>
                 </p>
                 <p>
                   • Conversation mode:{" "}
-                  <span className="text-cyan-400 font-bold">Real-Time ⚡</span>
+                  <span className="text-primary-600 font-bold">Real-Time ⚡</span>
                 </p>
               </div>
             </div>
 
             {/* Expression History */}
-            <div className="mt-8 p-5 bg-gradient-to-br from-indigo-900/40 to-black/60 rounded-xl w-full border-2 border-indigo-400/50 backdrop-blur-sm shadow-lg flex-shrink-0">
-              <p className="text-xs text-indigo-300 font-semibold mb-3 uppercase tracking-widest">
+            <div className="mt-8 p-5 bg-gradient-to-r from-primary-50 to-sage-50 rounded-xl w-full border border-primary-200 shadow-lg flex-shrink-0">
+              <p className="text-xs text-neutral-600 font-semibold mb-3 uppercase tracking-widest">
                 📊 Current Expression
               </p>
-              <p className="text-lg font-bold text-indigo-200 mb-1">
+              <p className="text-lg font-bold text-primary-700 mb-1">
                 {userEmotion.toUpperCase()}
               </p>
-              <div className="w-full bg-black/40 rounded-full h-2 overflow-hidden">
+              <div className="w-full bg-neutral-200 rounded-full h-2 overflow-hidden">
                 <div
-                  className="bg-gradient-to-r from-cyan-400 to-blue-500 h-full transition-all duration-300"
+                  className="bg-gradient-to-r from-primary-500 to-sage-500 h-full transition-all duration-300"
                   style={{ width: `${userEmotionConfidence}%` }}
                 />
               </div>
-              <p className="text-xs text-indigo-300 mt-2">
+              <p className="text-xs text-neutral-600 mt-2">
                 Confidence: {userEmotionConfidence}%
               </p>
             </div>

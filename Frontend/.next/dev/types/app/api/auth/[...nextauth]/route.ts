@@ -1,4 +1,4 @@
-// File: C:\Users\taimo\Desktop\Desktop_Work\FYP\Implementation\Fyp\Ai_Mirror\Frontend\app\api\auth\[...nextauth]\route.ts
+// File: D:\Work\fyp\Frontend\app\api\auth\[...nextauth]\route.ts
 import * as entry from '../../../../../../../app/api/auth/[...nextauth]/route.js'
 import type { NextRequest } from 'next/server.js'
 

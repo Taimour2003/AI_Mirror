@@ -295,42 +295,49 @@ export default function VoiceCallDisplay({
   };
 
   return (
-    <div className="relative w-full h-screen bg-gradient-to-b from-slate-950 via-blue-950 to-slate-950 overflow-hidden">
+    <div className="relative w-full h-screen bg-neutral-50 overflow-hidden">
+      {/* Subtle background gradient */}
+      <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
+        <div className="absolute inset-0 bg-gradient-to-br from-primary-50 via-neutral-50 to-sage-50 opacity-60"></div>
+        <div className="absolute -top-1/3 left-1/2 w-[800px] h-[800px] bg-gradient-radial from-primary-300/30 to-transparent rounded-full blur-3xl animate-pulse"></div>
+        <div className="absolute -bottom-1/3 right-1/4 w-[600px] h-[600px] bg-gradient-radial from-sage-300/20 to-transparent rounded-full blur-3xl"></div>
+      </div>
+
       {/* Header with connection status */}
-      <div className="absolute top-0 left-0 right-0 z-20 bg-gradient-to-b from-black/80 to-transparent p-6">
+      <div className="absolute top-0 left-0 right-0 z-20 bg-white/70 backdrop-blur-xl border-b border-neutral-200/80 shadow-sm p-6">
         <div className="flex justify-between items-center">
           <div className="flex items-center gap-3">
             <div className={`w-3 h-3 rounded-full ${
               connectionStatus === "Connected" ? "bg-green-500 animate-pulse" : "bg-yellow-500"
             }`} />
-            <span className="text-sm font-medium text-white">{connectionStatus}</span>
+            <span className="text-sm font-medium text-neutral-700">{connectionStatus}</span>
           </div>
-          <div className="text-sm font-mono text-blue-300">{formatDuration(callDuration)}</div>
+          <div className="text-sm font-mono text-neutral-600">{formatDuration(callDuration)}</div>
         </div>
       </div>
 
       {/* Split-screen layout */}
       <div className="flex h-full">
         {/* Left side - User */}
-        <div className="flex-1 relative flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-blue-900/20 via-transparent to-transparent" />
+        <div className="flex-1 relative flex items-center justify-center bg-gradient-to-br from-white/60 to-primary-50/40 backdrop-blur-sm">
+          <div className="absolute inset-0 bg-gradient-to-br from-primary-100/40 via-transparent to-primary-50/20" />
           
           <div className="relative z-10 flex flex-col items-center">
             {/* User avatar with glow */}
             <div className="relative mb-6">
-              <div className="absolute inset-0 bg-gradient-to-br from-blue-500 to-cyan-400 rounded-full blur-xl opacity-50 animate-pulse" />
+              <div className="absolute inset-0 bg-gradient-to-br from-primary-400 to-primary-600 rounded-full blur-2xl opacity-40 animate-pulse" />
               <Image
                 src={avatar?.image || "/placeholder.svg"}
                 alt={userName}
                 width={160}
                 height={160}
-                className="relative w-40 h-40 rounded-full object-cover border-4 border-slate-700 shadow-2xl"
+                className="relative w-40 h-40 rounded-full object-cover border-4 border-white shadow-2xl ring-4 ring-primary-100"
               />
             </div>
             
             {/* User name */}
-            <h2 className="text-2xl font-bold text-white mb-2">{userName}</h2>
-            <p className="text-sm text-slate-400 mb-8">You</p>
+            <h2 className="text-2xl font-bold text-neutral-900 mb-2">{userName}</h2>
+            <p className="text-sm text-neutral-500 mb-8">You</p>
             
             {/* Audio wave visualization for user */}
             {micActive && !isMuted && (
@@ -338,7 +345,7 @@ export default function VoiceCallDisplay({
                 {audioWaveConfig.map((config, i) => (
                   <div
                     key={i}
-                    className="w-1 bg-gradient-to-t from-blue-500 to-cyan-400 rounded-full"
+                    className="w-1 bg-gradient-to-t from-primary-500 to-primary-700 rounded-full"
                     style={{
                       height: `${20 + (audioLevel / 255) * 40 * config.heightMultiplier}px`,
                       animation: `pulse ${config.duration}s ease-in-out infinite`,
@@ -351,18 +358,18 @@ export default function VoiceCallDisplay({
             
             {/* Mute indicator */}
             {isMuted && (
-              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-red-500/20 border border-red-500/50">
-                <MicOff size={16} className="text-red-400" />
-                <span className="text-sm text-red-400 font-medium">Muted</span>
+              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-red-50 border border-red-200">
+                <MicOff size={16} className="text-red-500" />
+                <span className="text-sm text-red-600 font-medium">Muted</span>
               </div>
             )}
             
             {/* Audio level indicator */}
             {!isMuted && micActive && (
               <div className="w-48 mt-4">
-                <div className="w-full bg-slate-700 rounded-full h-2 overflow-hidden">
+                <div className="w-full bg-neutral-200 rounded-full h-2 overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-blue-500 to-cyan-400 transition-all duration-150"
+                    className="h-full bg-gradient-to-r from-primary-500 to-primary-700 transition-all duration-150"
                     style={{ width: `${(audioLevel / 255) * 100}%` }}
                   />
                 </div>
@@ -372,75 +379,75 @@ export default function VoiceCallDisplay({
         </div>
 
         {/* Divider */}
-        <div className="w-px bg-gradient-to-b from-transparent via-blue-500/50 to-transparent" />
+        <div className="w-px bg-gradient-to-b from-transparent via-neutral-300 to-transparent" />
 
         {/* Right side - AI Avatar */}
-        <div className="flex-1 relative flex items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-purple-900/20 via-transparent to-transparent" />
+        <div className="flex-1 relative flex items-center justify-center bg-gradient-to-br from-white/60 to-sage-50/40 backdrop-blur-sm">
+          <div className="absolute inset-0 bg-gradient-to-br from-sage-100/40 via-transparent to-sage-50/20" />
           
           <div className="relative z-10 flex flex-col items-center">
             {/* AI avatar with glow */}
             <div className="relative mb-6">
-              <div className="absolute inset-0 bg-gradient-to-br from-purple-500 to-pink-400 rounded-full blur-xl opacity-50 animate-pulse" />
+              <div className="absolute inset-0 bg-gradient-to-br from-sage-400 to-primary-500 rounded-full blur-2xl opacity-40 animate-pulse" />
               <Image
                 src={avatar?.image || "/placeholder.svg"}
                 alt="AI Mirror"
                 width={160}
                 height={160}
-                className="relative w-40 h-40 rounded-full object-cover border-4 border-slate-700 shadow-2xl"
+                className="relative w-40 h-40 rounded-full object-cover border-4 border-white shadow-2xl ring-4 ring-sage-100"
               />
             </div>
             
             {/* AI name */}
-            <h2 className="text-2xl font-bold text-white mb-2">{avatar?.name || "AI Mirror"}</h2>
-            <p className="text-sm text-slate-400 mb-8">AI Assistant</p>
+            <h2 className="text-2xl font-bold text-neutral-900 mb-2">{avatar?.name || "AI Mirror"}</h2>
+            <p className="text-sm text-neutral-500 mb-8">AI Assistant</p>
             
             {/* Real-time processing indicator */}
             {isProcessing && (
-              <div className="flex items-center gap-2 mt-4 px-4 py-2 rounded-full bg-blue-500/20 border border-blue-500/50">
+              <div className="flex items-center gap-2 mt-4 px-4 py-2 rounded-full bg-gradient-to-r from-primary-50 to-sage-50 border border-primary-300 shadow-md">
                 <div className="flex gap-1">
-                  <div className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                  <div className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                  <div className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                  <div className="w-1.5 h-1.5 bg-gradient-to-br from-primary-500 to-sage-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <div className="w-1.5 h-1.5 bg-gradient-to-br from-primary-500 to-sage-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <div className="w-1.5 h-1.5 bg-gradient-to-br from-primary-500 to-sage-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                 </div>
-                <span className="text-sm text-blue-400 font-medium">⚡ Processing audio...</span>
+                <span className="text-sm text-primary-700 font-medium">⚡ Processing audio...</span>
               </div>
             )}
             
             {/* Transcript with streaming indicator */}
             {transcript && (
-              <div className="max-w-md px-6 py-4 bg-slate-800/80 border border-slate-700 rounded-xl backdrop-blur-sm mt-4">
+              <div className="max-w-md px-6 py-4 bg-white/80 backdrop-blur-sm border border-neutral-200 rounded-xl shadow-sm mt-4">
                 <div className="flex items-center gap-2 mb-2">
-                  <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
-                  <p className="text-xs text-slate-400">Real-Time Transcript</p>
+                  <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                  <p className="text-xs text-neutral-500">Real-Time Transcript</p>
                 </div>
-                <p className="text-sm text-slate-300 leading-relaxed">{transcript}</p>
+                <p className="text-sm text-neutral-700 leading-relaxed">{transcript}</p>
                 
                 {/* Sentiment Analysis Display */}
                 {sentiment && (
-                  <div className="mt-3 pt-3 border-t border-slate-700">
-                    <p className="text-xs text-slate-400 mb-2">🎭 Sentiment Analysis</p>
+                  <div className="mt-3 pt-3 border-t border-neutral-200">
+                    <p className="text-xs text-neutral-500 mb-2">🎭 Sentiment Analysis</p>
                     <div className="flex items-center gap-3">
                       <span className={`text-xl font-bold capitalize ${
-                        sentiment.sentiment === 'positive' ? 'text-green-400' :
-                        sentiment.sentiment === 'negative' ? 'text-red-400' :
-                        'text-yellow-400'
+                        sentiment.sentiment === 'positive' ? 'text-green-600' :
+                        sentiment.sentiment === 'negative' ? 'text-red-600' :
+                        'text-yellow-600'
                       }`}>
                         {sentiment.sentiment === 'positive' ? '😄' :
                          sentiment.sentiment === 'negative' ? '😞' : '😐'}
                         {' '}{sentiment.sentiment}
                       </span>
                       <div className="flex-1">
-                        <div className="flex justify-between text-xs text-slate-400 mb-1">
+                        <div className="flex justify-between text-xs text-neutral-500 mb-1">
                           <span>Confidence</span>
                           <span>{sentiment.confidence}%</span>
                         </div>
-                        <div className="w-full bg-slate-700 rounded-full h-1.5 overflow-hidden">
+                        <div className="w-full bg-neutral-200 rounded-full h-1.5 overflow-hidden">
                           <div
                             className={`h-full transition-all duration-300 ${
-                              sentiment.sentiment === 'positive' ? 'bg-green-400' :
-                              sentiment.sentiment === 'negative' ? 'bg-red-400' :
-                              'bg-yellow-400'
+                              sentiment.sentiment === 'positive' ? 'bg-green-500' :
+                              sentiment.sentiment === 'negative' ? 'bg-red-500' :
+                              'bg-yellow-500'
                             }`}
                             style={{ width: `${sentiment.confidence}%` }}
                           />
@@ -456,15 +463,15 @@ export default function VoiceCallDisplay({
       </div>
 
       {/* Bottom controls */}
-      <div className="absolute bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-black/80 to-transparent p-8">
+      <div className="absolute bottom-0 left-0 right-0 z-20 bg-white/70 backdrop-blur-xl border-t border-neutral-200/80 shadow-lg p-8">
         <div className="flex justify-center items-center gap-4">
           {/* Mute button */}
           <button
             onClick={toggleMute}
-            className={`flex items-center justify-center w-16 h-16 rounded-full transition-all duration-300 transform hover:scale-110 active:scale-95 shadow-xl ${
+            className={`flex items-center justify-center w-16 h-16 rounded-full transition-all duration-300 transform hover:scale-110 active:scale-95 shadow-lg ${
               isMuted
-                ? "bg-red-600 hover:bg-red-700 shadow-red-500/50"
-                : "bg-blue-600 hover:bg-blue-700 shadow-blue-500/50"
+                ? "bg-red-500 hover:bg-red-600"
+                : "bg-primary-600 hover:bg-primary-700"
             }`}
             title={isMuted ? "Unmute" : "Mute"}
           >
@@ -478,7 +485,7 @@ export default function VoiceCallDisplay({
           {/* Switch to video call */}
           <button
             onClick={switchToVideoCall}
-            className="flex items-center justify-center w-16 h-16 rounded-full bg-slate-700 hover:bg-slate-600 transition-all duration-300 transform hover:scale-110 active:scale-95 shadow-xl shadow-slate-700/50"
+            className="flex items-center justify-center w-16 h-16 rounded-full bg-sage-600 hover:bg-sage-700 transition-all duration-300 transform hover:scale-110 active:scale-95 shadow-lg"
             title="Switch to Video Call"
           >
             <Video size={24} className="text-white" />
@@ -487,7 +494,7 @@ export default function VoiceCallDisplay({
           {/* End call button */}
           <button
             onClick={onEndCall}
-            className="flex items-center justify-center w-16 h-16 rounded-full bg-red-600 hover:bg-red-700 transition-all duration-300 transform hover:scale-110 active:scale-95 shadow-xl shadow-red-500/50"
+            className="flex items-center justify-center w-16 h-16 rounded-full bg-red-500 hover:bg-red-600 transition-all duration-300 transform hover:scale-110 active:scale-95 shadow-lg"
             title="End Call"
           >
             <PhoneOff size={24} className="text-white" />
@@ -495,7 +502,7 @@ export default function VoiceCallDisplay({
         </div>
         
         {/* Help text */}
-        <p className="text-center text-xs text-slate-500 mt-4">
+        <p className="text-center text-xs text-neutral-500 mt-4">
           Press ESC to end call • Click video icon to switch to video call
         </p>
       </div>

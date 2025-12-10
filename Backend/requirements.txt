@@ -6,7 +6,7 @@ djangorestframework-simplejwt
 channels>=4.0.0
 daphne>=4.0.0
 pydub>=0.25.1
-corsheaders
+django-cors-headers
 aiortc>=1.5.0
 av>=10.0.0
 numpy>=1.24.0
