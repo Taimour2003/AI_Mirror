@@ -173,3 +173,6 @@ REST_FRAMEWORK = {
         'rest_framework.permissions.IsAuthenticated',
     )
 }
+
+# OpenRouter API Configuration
+OPENROUTER_API_KEY = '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'

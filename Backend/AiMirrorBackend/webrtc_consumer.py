@@ -10,6 +10,8 @@ import tempfile
 import os
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 import torch
+import aiohttp
+from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +64,66 @@ def analyze_sentiment(text):
     except Exception as e:
         logger.error(f"❌ Sentiment analysis error: {e}")
         return {"error": str(e)}
+
+
+async def generate_ai_response(user_text, emotion):
+    """Generate AI response using OpenRouter API with DeepSeek model"""
+    try:
+        API_KEY = settings.OPENROUTER_API_KEY
+        
+        # Create emotion-aware system prompt
+        emotion_prompts = {
+            'joy': "You are an empathetic AI therapist. The user is feeling joyful. Respond warmly and encourage them to share more about what's making them happy. Keep it brief (2-3 sentences).",
+            'sadness': "You are an empathetic AI therapist. The user is feeling sad. Respond with compassion and validation. Let them know they're not alone. Keep it brief (2-3 sentences).",
+            'anger': "You are an empathetic AI therapist. The user is feeling angry or frustrated. Validate their feelings and help them process the anger constructively. Keep it brief (2-3 sentences).",
+            'fear': "You are an empathetic AI therapist. The user is feeling anxious or fearful. Provide reassurance and support. Help them feel safe. Keep it brief (2-3 sentences).",
+            'love': "You are an empathetic AI therapist. The user is expressing love or affection. Respond warmly and encourage them to embrace these positive feelings. Keep it brief (2-3 sentences).",
+            'surprise': "You are an empathetic AI therapist. The user is surprised. Help them process this unexpected moment. Keep it brief (2-3 sentences).",
+            'neutral': "You are an empathetic AI therapist. Respond supportively and ask how you can help. Keep it brief (2-3 sentences)."
+        }
+        
+        system_prompt = emotion_prompts.get(emotion, emotion_prompts['neutral'])
+        
+        logger.info(f"🤖 Generating AI response for emotion: {emotion}")
+        
+        async with aiohttp.ClientSession() as session:
+            payload = {
+                "model": "deepseek/deepseek-r1",
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_text}
+                ]
+            }
+            
+            headers = {
+                "Authorization": f"Bearer {API_KEY}",
+                "Content-Type": "application/json",
+                "X-Title": "AI-Mirror-App"
+            }
+            
+            async with session.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers=headers,
+                json=payload,
+                timeout=aiohttp.ClientTimeout(total=10)
+            ) as response:
+                if response.status == 200:
+                    data = await response.json()
+                    ai_text = data["choices"][0]["message"]["content"]
+                    logger.info(f"✅ AI RESPONSE: '{ai_text}'")
+                    return ai_text
+                else:
+                    error_text = await response.text()
+                    logger.error(f"❌ OpenRouter API error {response.status}: {error_text}")
+                    return "I'm here to support you. Tell me more about how you're feeling."
+                    
+    except asyncio.TimeoutError:
+        logger.error("⏱️ OpenRouter API timeout")
+        return "I understand. Take your time and share what's on your mind."
+    except Exception as e:
+        logger.error(f"❌ AI response error: {type(e).__name__} - {e}")
+        return "I'm here to listen. Could you tell me more about how you're feeling?"
+
 
 
 class AudioProcessor(MediaStreamTrack):
@@ -188,11 +250,16 @@ class AudioProcessor(MediaStreamTrack):
                         sentiment_result = analyze_sentiment(text)
                         logger.info(f"😊 SENTIMENT: {sentiment_result}")
                         
-                        # Send transcript and sentiment back to frontend
+                        # Generate AI response
+                        emotion = sentiment_result.get("emotion", "neutral")
+                        ai_response = await generate_ai_response(text, emotion)
+                        
+                        # Send transcript, sentiment, and AI response back to frontend
                         await self.consumer.send(text_data=json.dumps({
                             "type": "transcript",
                             "text": text,
                             "sentiment": sentiment_result,
+                            "ai_response": ai_response,
                             "timestamp": asyncio.get_event_loop().time()
                         }))
                         

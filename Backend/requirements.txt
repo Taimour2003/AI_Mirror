@@ -1,6 +1,6 @@
 Django>=3.2
 django-environ
-openai
+aiohttp>=3.9.0
 djangorestframework
 djangorestframework-simplejwt
 channels>=4.0.0

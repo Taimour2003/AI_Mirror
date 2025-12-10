@@ -13,6 +13,7 @@ interface Message {
   timestamp: Date;
   emotion?: string;
   emotions?: Array<{ label: string; score: number }>;
+  ai_response?: string;
 }
 
 interface EmotionData {
@@ -101,17 +102,18 @@ export default function ChatPage() {
       setCurrentEmotion(emotionData.top_emotion || "Neutral");
       setEmotionScore(emotionData.emotions[0]?.score || 0);
 
-      // Simulate AI response (you can connect to your AI backend here)
-      setTimeout(() => {
-        const aiResponse: Message = {
-          id: (Date.now() + 1).toString(),
-          type: "ai",
-          content: `I understand you're feeling ${emotionData.top_emotion.toLowerCase()}. Tell me more about what's on your mind.`,
-          timestamp: new Date(),
-        };
-        setMessages((prev) => [...prev, aiResponse]);
-        setIsAnalyzing(false);
-      }, 1000);
+      // Use AI response from backend
+      const aiResponseText = emotionData.ai_response || `I understand you're feeling ${emotionData.top_emotion.toLowerCase()}. Tell me more about what's on your mind.`;
+      
+      const aiResponse: Message = {
+        id: (Date.now() + 1).toString(),
+        type: "ai",
+        content: aiResponseText,
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, aiResponse]);
+      
+      setIsAnalyzing(false);
     } else {
       setIsAnalyzing(false);
     }
