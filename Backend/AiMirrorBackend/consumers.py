@@ -7,53 +7,9 @@ from io import BytesIO
 from channels.generic.websocket import AsyncWebsocketConsumer
 from pydub import AudioSegment
 from openai import OpenAI
-from transformers import AutoTokenizer, AutoModelForSequenceClassification
-import torch
 
-# Voice Activity Detection Configuration (for compatibility)
-# In real-time mode, we process continuously without waiting for silence
-VAD_SILENCE_THRESHOLD = 0.5  # Reduced for faster response
-
-# Load RoBERTa sentiment analysis model
-try:
-    tokenizer = AutoTokenizer.from_pretrained("chrafay/my-roberta-model")
-    sentiment_model = AutoModelForSequenceClassification.from_pretrained("chrafay/my-roberta-model")
-    sentiment_model.eval()  # Set to evaluation mode
-    print("✅ RoBERTa sentiment model loaded successfully")
-except Exception as e:
-    tokenizer = None
-    sentiment_model = None
-    print(f"❌ Failed to load RoBERTa model: {e}")
-
-def analyze_sentiment(text):
-    """Analyze sentiment of text using RoBERTa model"""
-    if not tokenizer or not sentiment_model:
-        return {"error": "Model not loaded"}
-    
-    try:
-        # Tokenize input
-        inputs = tokenizer(text, return_tensors="pt", truncation=True, max_length=512, padding=True)
-        
-        # Get prediction
-        with torch.no_grad():
-            outputs = sentiment_model(**inputs)
-            logits = outputs.logits
-            probabilities = torch.nn.functional.softmax(logits, dim=-1)
-            predicted_class = torch.argmax(probabilities, dim=-1).item()
-            confidence = probabilities[0][predicted_class].item()
-        
-        # Map class to label (adjust based on your model's classes)
-        labels = ["negative", "neutral", "positive"]  # Common sentiment classes
-        sentiment_label = labels[predicted_class] if predicted_class < len(labels) else f"class_{predicted_class}"
-        
-        return {
-            "sentiment": sentiment_label,
-            "confidence": round(confidence * 100, 2),
-            "class_id": predicted_class
-        }
-    except Exception as e:
-        print(f"❌ Sentiment analysis error: {e}")
-        return {"error": str(e)}
+# Voice Activity Detection Configuration
+VAD_SILENCE_THRESHOLD = 0.8  # seconds of silence before processing
 
 
 class EmotionConsumer(AsyncWebsocketConsumer):
@@ -270,27 +226,30 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
                 print("⚠️ No valid speech detected, skipping turn")
                 return
             
-            # Send transcript to client IMMEDIATELY (Real-time streaming)
-            print(f"\n⚡ REAL-TIME TRANSCRIPT")
+            # Send transcript to client IMMEDIATELY
+            print(f"\n✅ TRANSCRIPT READY")
             print(f"   Text: '{transcript}'")
-            print(f"   Streaming to frontend...")
-            
-            # Analyze sentiment using RoBERTa model (fast inference)
-            sentiment_result = analyze_sentiment(transcript)
-            print(f"🎭 SENTIMENT: {sentiment_result.get('sentiment', 'N/A')} ({sentiment_result.get('confidence', 0)}%)")
-            
-            # Stream transcript immediately (Gemini-style)
+            print(f"   Sending to frontend...")
+            # Send as structured data for better frontend handling
             await self.send(text_data=json.dumps({
                 "type": "transcript",
                 "text": transcript,
-                "sentiment": sentiment_result,
-                "is_real_time": True,
                 "timestamp": asyncio.get_running_loop().time()
             }))
-            print(f"   ✓ Streamed to frontend")
-            
-            # NO AI RESPONSE GENERATION (as requested)
-            # In real-time mode, we just stream the transcript
+            print(f"   ✓ Sent to frontend")
+
+            # 2) LLM Response (runs in background, doesn't block next transcript)
+            print("\n📍 STEP 2: Generate AI Response (GPT-4o API)")
+            print("-" * 40)
+            ai_response = await self._generate_llm_response(transcript)
+            print(f"\n✅ AI RESPONSE READY")
+            print(f"   Text: '{ai_response}'")
+
+            # 3) Text-to-Speech (runs in background)
+            print("\n📍 STEP 3: Text-to-Speech (OpenAI TTS API)")
+            print("-" * 40)
+            await self._perform_tts(ai_response)
+            print(f"   ✓ Audio sent to frontend")
 
         except Exception as e:
             print(f"\n❌ ERROR in audio processing pipeline: {e}")
