@@ -38,6 +38,8 @@ export default function ChatPage() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [currentEmotion, setCurrentEmotion] = useState<string>("Calm & Reflective");
   const [emotionScore, setEmotionScore] = useState<number>(85);
+  const [sessionDuration, setSessionDuration] = useState(0);
+  const [userName, setUserName] = useState("You");
 
   // 🔐 Auth guard
   useEffect(() => {
@@ -45,6 +47,42 @@ export default function ChatPage() {
       router.push("/sign-in");
     }
   }, [status, router]);
+
+  // ⏱️ Session timer
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setSessionDuration((prev) => prev + 1);
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  // 📝 Load user name from database
+  useEffect(() => {
+    const loadUserName = async () => {
+      if (session?.user?.email) {
+        try {
+          const response = await fetch("/api/auth/get-user-name", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: session.user.email }),
+          });
+          
+          if (response.ok) {
+            const data = await response.json();
+            setUserName(data.name || session.user.email?.split("@")[0] || "You");
+          }
+        } catch (error) {
+          console.error("Error fetching user name:", error);
+          setUserName(session.user.email?.split("@")[0] || "You");
+        }
+      }
+    };
+
+    if (status === "authenticated") {
+      loadUserName();
+    }
+  }, [session, status]);
 
   const analyzeEmotion = async (text: string) => {
     try {
@@ -134,10 +172,6 @@ export default function ChatPage() {
     );
   }
 
-  const userName =
-    (session?.user?.name as string | undefined) ||
-    session?.user?.email?.split("@")[0] ||
-    "You";
   const userInitial = userName.charAt(0).toUpperCase();
 
   const SubtleGradient = () => (
@@ -384,7 +418,9 @@ export default function ChatPage() {
                 <p className="text-xs font-bold text-neutral-600 mb-3 uppercase tracking-wider">
                   Session Duration
                 </p>
-                <p className="text-2xl font-bold text-neutral-900">5m 32s</p>
+                <p className="text-2xl font-bold text-neutral-900">
+                  {Math.floor(sessionDuration / 60)}m {sessionDuration % 60}s
+                </p>
               </div>
             </div>
           </motion.div>

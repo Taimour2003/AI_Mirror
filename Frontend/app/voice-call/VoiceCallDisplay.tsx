@@ -323,16 +323,14 @@ export default function VoiceCallDisplay({
           <div className="absolute inset-0 bg-gradient-to-br from-primary-100/40 via-transparent to-primary-50/20" />
           
           <div className="relative z-10 flex flex-col items-center">
-            {/* User avatar with glow */}
+            {/* User initial circle (no image) */}
             <div className="relative mb-6">
               <div className="absolute inset-0 bg-gradient-to-br from-primary-400 to-primary-600 rounded-full blur-2xl opacity-40 animate-pulse" />
-              <Image
-                src={avatar?.image || "/placeholder.svg"}
-                alt={userName}
-                width={160}
-                height={160}
-                className="relative w-40 h-40 rounded-full object-cover border-4 border-white shadow-2xl ring-4 ring-primary-100"
-              />
+              <div className="relative w-40 h-40 rounded-full bg-gradient-to-br from-primary-600 to-primary-800 flex items-center justify-center border-4 border-white shadow-2xl ring-4 ring-primary-100">
+                <span className="text-6xl font-bold text-white">
+                  {userName.charAt(0).toUpperCase()}
+                </span>
+              </div>
             </div>
             
             {/* User name */}
@@ -382,25 +380,25 @@ export default function VoiceCallDisplay({
         <div className="w-px bg-gradient-to-b from-transparent via-neutral-300 to-transparent" />
 
         {/* Right side - AI Avatar */}
-        <div className="flex-1 relative flex items-center justify-center bg-gradient-to-br from-white/60 to-sage-50/40 backdrop-blur-sm">
+        <div className="flex-1 relative flex items-center justify-center bg-gradient-to-br from-white/60 to-sage-50/40 backdrop-blur-sm pb-32">
           <div className="absolute inset-0 bg-gradient-to-br from-sage-100/40 via-transparent to-sage-50/20" />
           
-          <div className="relative z-10 flex flex-col items-center">
+          <div className="relative z-10 flex flex-col items-center max-h-full overflow-y-auto px-4">
             {/* AI avatar with glow */}
-            <div className="relative mb-6">
+            <div className="relative mb-4 mt-6">
               <div className="absolute inset-0 bg-gradient-to-br from-sage-400 to-primary-500 rounded-full blur-2xl opacity-40 animate-pulse" />
               <Image
                 src={avatar?.image || "/placeholder.svg"}
                 alt="AI Mirror"
-                width={160}
-                height={160}
-                className="relative w-40 h-40 rounded-full object-cover border-4 border-white shadow-2xl ring-4 ring-sage-100"
+                width={140}
+                height={140}
+                className="relative w-36 h-36 rounded-full object-cover border-4 border-white shadow-2xl ring-4 ring-sage-100"
               />
             </div>
             
             {/* AI name */}
-            <h2 className="text-2xl font-bold text-neutral-900 mb-2">{avatar?.name || "AI Mirror"}</h2>
-            <p className="text-sm text-neutral-500 mb-8">AI Assistant</p>
+            <h2 className="text-xl font-bold text-neutral-900 mb-1">{avatar?.name || "AI Mirror"}</h2>
+            <p className="text-xs text-neutral-500 mb-4">AI Assistant</p>
             
             {/* Real-time processing indicator */}
             {isProcessing && (
@@ -416,19 +414,19 @@ export default function VoiceCallDisplay({
             
             {/* Transcript with streaming indicator */}
             {transcript && (
-              <div className="max-w-md px-6 py-4 bg-white/80 backdrop-blur-sm border border-neutral-200 rounded-xl shadow-sm mt-4">
+              <div className="w-full max-w-lg px-6 py-4 bg-white/90 backdrop-blur-sm border border-neutral-200 rounded-xl shadow-lg mt-4 mb-6">
                 <div className="flex items-center gap-2 mb-2">
                   <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                  <p className="text-xs text-neutral-500">Real-Time Transcript</p>
+                  <p className="text-xs text-neutral-500 font-semibold">Real-Time Transcript</p>
                 </div>
                 <p className="text-sm text-neutral-700 leading-relaxed">{transcript}</p>
                 
                 {/* Sentiment Analysis Display */}
                 {sentiment && (
-                  <div className="mt-3 pt-3 border-t border-neutral-200">
-                    <p className="text-xs text-neutral-500 mb-2">🎭 Sentiment Analysis (RoBERTa)</p>
+                  <div className="mt-4 pt-4 border-t border-neutral-200">
+                    <p className="text-xs text-neutral-500 mb-3 font-semibold">🎭 Emotion Analysis (RoBERTa)</p>
                     <div className="flex items-center gap-3">
-                      <span className={`text-xl font-bold capitalize ${
+                      <span className={`text-2xl font-bold capitalize ${
                         ['joy', 'amusement', 'excitement', 'gratitude', 'love', 'optimism', 'approval', 'admiration', 'caring', 'pride', 'relief'].includes(sentiment.emotion) ? 'text-green-600' :
                         ['anger', 'annoyance', 'disappointment', 'disapproval', 'disgust', 'embarrassment', 'fear', 'grief', 'nervousness', 'remorse', 'sadness'].includes(sentiment.emotion) ? 'text-red-600' :
                         'text-yellow-600'
@@ -443,11 +441,11 @@ export default function VoiceCallDisplay({
                         {' '}{sentiment.emotion}
                       </span>
                       <div className="flex-1">
-                        <div className="flex justify-between text-xs text-neutral-500 mb-1">
+                        <div className="flex justify-between text-xs text-neutral-600 mb-1.5 font-medium">
                           <span>Confidence</span>
                           <span>{sentiment.confidence}%</span>
                         </div>
-                        <div className="w-full bg-neutral-200 rounded-full h-1.5 overflow-hidden">
+                        <div className="w-full bg-neutral-200 rounded-full h-2 overflow-hidden">
                           <div
                             className={`h-full transition-all duration-300 ${
                               ['joy', 'amusement', 'excitement', 'gratitude', 'love', 'optimism', 'approval', 'admiration', 'caring', 'pride', 'relief'].includes(sentiment.emotion) ? 'bg-green-500' :

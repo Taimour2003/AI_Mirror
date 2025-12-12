@@ -9,11 +9,11 @@ export async function POST(req: Request) {
   
   try {
     const body = await req.json();
-    const { name, email, password } = body;
+    const { email, password } = body;
 
-    if (!name || !email || !password) {
+    if (!email || !password) {
       return NextResponse.json(
-        { error: "All fields are required" },
+        { error: "Email and password are required" },
         { status: 400 }
       );
     }
@@ -31,13 +31,21 @@ export async function POST(req: Request) {
     await tempPool.query(`
       CREATE TABLE IF NOT EXISTS auth_users (
         id SERIAL PRIMARY KEY,
-        name TEXT NOT NULL,
+        name TEXT,
         email TEXT UNIQUE NOT NULL,
         password TEXT NOT NULL,
         onboarding_completed BOOLEAN DEFAULT FALSE,
         created_at TIMESTAMP DEFAULT NOW()
       );
     `);
+
+    // ✅ Alter existing table to make name nullable (migration for existing databases)
+    await tempPool.query(`
+      ALTER TABLE auth_users 
+      ALTER COLUMN name DROP NOT NULL;
+    `).catch(() => {
+      // Ignore error if column is already nullable or doesn't exist
+    });
 
     // 🔎 Email already exist?
     const existingUser = await tempPool.query(
@@ -72,14 +80,14 @@ export async function POST(req: Request) {
     // 🔐 Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // 📝 Insert new user (NEW TABLE: auth_users)
+    // 📝 Insert new user (NEW TABLE: auth_users) - name will be added during onboarding
     const result = await tempPool.query(
       `
-        INSERT INTO auth_users (name, email, password, onboarding_completed)
-        VALUES ($1, $2, $3, $4)
-        RETURNING id, name, email
+        INSERT INTO auth_users (email, password, onboarding_completed)
+        VALUES ($1, $2, $3)
+        RETURNING id, email
       `,
-      [name, email, hashedPassword, false]
+      [email, hashedPassword, false]
     );
 
     // 🗑️ Delete used OTP records

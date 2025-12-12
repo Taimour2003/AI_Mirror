@@ -124,20 +124,51 @@ export const authOptions = {
       // Add user email to token for redirect callback
       if (user) {
         token.email = user.email;
+        token.name = user.name;
       }
+      
       // For Google OAuth, ensure email is available
       if (account?.provider === "google" && profile?.email) {
         token.email = profile.email;
       }
-      console.log("JWT callback - token email:", token.email);
+      
+      // Fetch onboarding status from database
+      if (token.email && !token.onboardingComplete) {
+        try {
+          const { Pool } = require('pg');
+          const tempPool = new Pool({
+            user: 'postgres',
+            host: 'localhost',
+            database: 'ai_mirror',
+            password: 'kizilelma',
+            port: 5432,
+          });
+          
+          const result = await tempPool.query(
+            "SELECT onboarding_completed FROM auth_users WHERE email = $1",
+            [token.email]
+          );
+          
+          if (result.rows.length > 0) {
+            token.onboardingComplete = result.rows[0].onboarding_completed;
+          }
+          
+          await tempPool.end();
+        } catch (error) {
+          console.error("Error fetching onboarding status:", error);
+        }
+      }
+      
+      console.log("JWT callback - token:", { email: token.email, onboardingComplete: token.onboardingComplete });
       return token;
     },
-    async redirect({ url, baseUrl, token }) {
+    async redirect({ url, baseUrl }) {
       console.log("Redirect callback - URL:", url, "baseUrl:", baseUrl);
       
-      // Check if user is trying to go to dashboard (handle both relative and absolute URLs)
-      if (url === "/dashboard" || url === baseUrl + "/dashboard") {
-        console.log("🎯 REDIRECTING TO ONBOARDING!");
+      // After sign-in, always go to onboarding first
+      // The onboarding page will handle redirecting to dashboard if already complete
+      if (url === baseUrl || url === baseUrl + "/") {
+        console.log("🎯 Post-login: Redirecting to onboarding");
         return baseUrl + "/onboarding";
       }
       

@@ -42,16 +42,28 @@ export async function POST(req: Request) {
       );
     `);
 
+    // Delete any existing unverified OTPs for this email
+    const deleteResult = await tempPool.query(
+      `DELETE FROM otp_verifications 
+       WHERE email = $1 AND verified = FALSE`,
+      [email]
+    );
+    console.log(`🗑️ Deleted ${deleteResult.rowCount} old OTPs for ${email}`);
+
     // Generate OTP
     const otp = generateOTP();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
+    console.log(`📧 Generated OTP ${otp} for ${email}, expires at ${expiresAt}`);
+
     // Store OTP in database
-    await tempPool.query(
+    const insertResult = await tempPool.query(
       `INSERT INTO otp_verifications (email, otp, expires_at) 
-       VALUES ($1, $2, $3)`,
+       VALUES ($1, $2, $3)
+       RETURNING id, email, otp, expires_at`,
       [email, otp, expiresAt]
     );
+    console.log(`✅ OTP inserted into database:`, insertResult.rows[0]);
 
     // Send email using nodemailer
     const transporter = nodemailer.createTransport({

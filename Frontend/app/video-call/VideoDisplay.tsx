@@ -665,8 +665,12 @@ export default function VideoDisplay({
             
             <div className={`relative w-56 h-56 mb-8 rounded-full overflow-hidden border-4 ${
               isAISpeaking ? 'border-green-500 animate-pulse' : 'border-sage-400'
-            } bg-gradient-to-br from-sage-400 via-primary-500 to-sage-500 flex items-center justify-center shadow-2xl hover:scale-105 transition-transform flex-shrink-0 ring-4 ring-sage-100`}>
-              <span className="text-8xl drop-shadow-lg">🤖</span>
+            } shadow-2xl hover:scale-105 transition-transform flex-shrink-0 ring-4 ring-sage-100`}>
+              <img 
+                src={avatar.image} 
+                alt={avatar.name}
+                className="w-full h-full object-cover"
+              />
               {isAISpeaking && (
                 <div className="absolute bottom-2 right-2 bg-green-500 rounded-full p-2 animate-pulse">
                   <span className="text-white text-xs">🔊</span>
@@ -791,7 +795,7 @@ export default function VideoDisplay({
                 {aiResponse && (
                   <div className="mt-4 p-4 bg-gradient-to-br from-blue-900/40 to-purple-900/40 rounded-lg border border-blue-400/30">
                     <p className="text-xs text-blue-300 font-semibold mb-2 flex items-center gap-2">
-                      🤖 AI Response (DeepSeek)
+                      🤖 AI Response
                       {isAISpeaking && (
                         <span className="flex gap-1">
                           <span className="w-1 h-3 bg-blue-400 rounded-full animate-pulse"></span>

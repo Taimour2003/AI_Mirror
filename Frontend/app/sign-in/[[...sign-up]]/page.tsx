@@ -181,6 +181,17 @@ export default function SignInPage() {
               {loading ? "Signing in..." : "Sign in"}
               {!loading && <ArrowRight className="w-4 h-4" />}
             </button>
+
+            {/* Forgot Password Link */}
+            <div className="text-center mt-3">
+              <button
+                type="button"
+                onClick={() => router.push("/forgot-password")}
+                className="text-xs text-primary-800 hover:text-primary-900 font-semibold hover:underline"
+              >
+                Forgot your password?
+              </button>
+            </div>
           </form>
 
           {/* Divider */}

@@ -1,1 +1,0 @@
-{"version":3,"sources":["turbopack:///[project]/app/sign-in/[[...sign-up]]/page.tsx"],"sourcesContent":["import { SignIn } from \"@clerk/nextjs\";\n\nexport default function SignInPage() {\n  return <SignIn />;\n}\n"],"names":[],"mappings":"qVAAA,EAAA,EAAA,CAAA,CAAA,OAEe,SAAS,IACtB,MAAO,CAAA,EAAA,EAAA,GAAA,EAAC,EAAA,MAAM,CAAA,CAAA,EAChB"}

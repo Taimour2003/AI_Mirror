@@ -3,9 +3,9 @@ from .consumers import EmotionConsumer, SignallingConsumer
 from .webrtc_consumer import WebRTCConsumer
 
 websocket_urlpatterns = [
-    # The URL matches the one used in the frontend: ws://127.0.0.1:8000/ws/voice/
-    # re_path(r'ws/voice/(?P<room_name>[\w-]+)/$', VoiceCallConsumer.as_asgi()), 
+    # VoiceCallConsumer disabled - requires OpenAI API key for AI responses
+    # re_path(r'ws/voice_call/(?P<room_name>[\w-]+)/$', VoiceCallConsumer.as_asgi()),
     re_path(r"ws/emotion/$", EmotionConsumer.as_asgi()),
-    re_path(r"ws/signalling/$", WebRTCConsumer.as_asgi()),  # Changed to WebRTC consumer
+    re_path(r"ws/signalling/$", WebRTCConsumer.as_asgi()),
 ]
 

@@ -171,6 +171,14 @@ export default function DashboardPage() {
               Reset Onboarding
             </button>
 
+            {/* SETTINGS BUTTON */}
+            <button
+              onClick={() => router.push("/settings")}
+              className="px-4 py-2 bg-neutral-100 border border-neutral-300 rounded-xl text-xs font-semibold text-neutral-800 hover:bg-neutral-200 transition-colors"
+            >
+              Settings
+            </button>
+
             {/* LOGOUT BUTTON */}
             <button
               onClick={handleLogout}

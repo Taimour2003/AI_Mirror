@@ -11,6 +11,12 @@ export default function VoiceCallPage() {
   const router = useRouter();
   const { data: session, status } = useSession();
   const [showCallDisplay, setShowCallDisplay] = useState(false);
+  const [userName, setUserName] = useState("You");
+  const [avatar, setAvatar] = useState({
+    id: "voice-ai",
+    name: "AI Voice Assistant",
+    image: "/avatars/image2.avif"
+  });
 
   // 🔐 Auth guard
   useEffect(() => {
@@ -18,6 +24,49 @@ export default function VoiceCallPage() {
       router.push("/sign-in");
     }
   }, [status, router]);
+
+  // Load user name and avatar from database
+  useEffect(() => {
+    const loadUserData = async () => {
+      if (session?.user?.email) {
+        try {
+          // Fetch user name and avatar from database
+          const response = await fetch("/api/auth/get-user-name", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: session.user.email }),
+          });
+          
+          if (response.ok) {
+            const data = await response.json();
+            setUserName(data.name || session.user.email?.split("@")[0] || "You");
+            
+            // Set avatar from database
+            const avatarMap: { [key: string]: { name: string; image: string } } = {
+              "adam": { name: "Adam", image: "/avatars/image1.jpeg" },
+              "marcus": { name: "Marcus", image: "/avatars/image2.avif" },
+              "omar": { name: "Omar", image: "/avatars/image3.png" },
+              "david": { name: "David", image: "/avatars/image4.jpeg" },
+            };
+
+            const avatarId = data.avatarId || "marcus"; // Default to marcus
+            if (avatarMap[avatarId]) {
+              setAvatar({
+                id: avatarId,
+                name: avatarMap[avatarId].name,
+                image: avatarMap[avatarId].image
+              });
+            }
+          }
+        } catch (error) {
+          console.error("Error fetching user data:", error);
+          setUserName(session.user.email?.split("@")[0] || "You");
+        }
+      }
+    };
+
+    loadUserData();
+  }, [session]);
 
   const handleLogout = async () => {
     await signOut({ callbackUrl: "/sign-in" });
@@ -31,18 +80,6 @@ export default function VoiceCallPage() {
       </div>
     );
   }
-
-  const userName =
-    (session?.user?.name as string | undefined) ||
-    session?.user?.email?.split("@")[0] ||
-    "You";
-
-  // Define a default avatar for voice call
-  const avatar = {
-    id: "voice-ai",
-    name: "AI Voice Assistant",
-    image: "/avatars/image2.avif"
-  };
 
   // If call started, show VoiceCallDisplay
   if (showCallDisplay) {
@@ -99,41 +136,58 @@ export default function VoiceCallPage() {
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center gap-8 max-w-7xl w-full mx-auto px-8 py-10">
         {/* AI Avatar */}
         <motion.div
-          className="relative w-56 h-56 rounded-full bg-gradient-to-br from-primary-900 via-primary-700 to-primary-600 flex items-center justify-center mb-10 shadow-2xl"
-          animate={{ scale: [1, 1.05, 1] }}
-          transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+          initial={{ scale: 0.8, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ duration: 0.5 }}
+          className="relative"
         >
-          <div className="absolute inset-0 rounded-full bg-gradient-to-br from-white/10 to-transparent"></div>
-          <Brain className="w-28 h-28 text-white relative z-10" />
-          <div className="absolute inset-0 rounded-full border-4 border-white/20"></div>
+          <div className="relative w-40 h-40 rounded-full bg-gradient-to-br from-primary-900 via-primary-700 to-primary-500 flex items-center justify-center shadow-2xl">
+            <Brain className="w-20 h-20 text-white" />
+            <div className="absolute inset-0 rounded-full bg-gradient-to-t from-primary-900/40 to-transparent"></div>
+          </div>
+          
+          {/* Pulse animation ring */}
+          <motion.div
+            animate={{ scale: [1, 1.2, 1], opacity: [0.5, 0, 0.5] }}
+            transition={{ duration: 2, repeat: Infinity }}
+            className="absolute inset-0 rounded-full border-4 border-primary-500"
+          />
         </motion.div>
 
         {/* Title */}
-        <div className="text-center mb-8">
-          <h2 className="text-4xl font-bold text-neutral-900 mb-3">
-            Ready for Voice Call?
+        <div className="text-center space-y-2">
+          <h2 className="text-4xl font-bold text-neutral-900">
+            Voice Call with AI
           </h2>
-          <p className="text-lg text-neutral-600">
-            Start a voice conversation with AI Mirror
+          <p className="text-neutral-600 text-lg">
+            Start your voice reflection session
           </p>
         </div>
 
         {/* Start Call Button */}
-        <button
-          onClick={() => setShowCallDisplay(true)}
-          className="group relative px-12 py-6 rounded-2xl bg-gradient-to-br from-primary-900 to-primary-700 text-white hover:shadow-2xl hover:scale-110 transition-all duration-300 flex items-center gap-3"
+        <motion.div
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.95 }}
         >
-          <div className="absolute inset-0 bg-white/0 group-hover:bg-white/10 rounded-2xl transition-colors"></div>
-          <Phone className="w-7 h-7 relative z-10" />
-          <span className="text-xl font-semibold relative z-10">Start Voice Call</span>
-        </button>
+          <button
+            onClick={() => setShowCallDisplay(true)}
+            className="group relative px-12 py-6 rounded-2xl bg-gradient-to-br from-primary-900 to-primary-700 text-white font-semibold text-lg shadow-2xl hover:shadow-primary-500/50 transition-all overflow-hidden"
+          >
+            {/* Animated background gradient */}
+            <div className="absolute inset-0 bg-gradient-to-br from-primary-700 to-primary-900 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+            
+            {/* Content */}
+            <div className="relative z-10 flex items-center gap-4">
+              <Mic className="w-7 h-7" />
+              <span>Start Voice Call</span>
+            </div>
+          </button>
+        </motion.div>
 
-        {/* Info Text */}
-        <div className="flex items-center gap-3 px-6 py-3 bg-gradient-to-r from-sage-50 to-primary-50 border border-sage-200 rounded-2xl shadow-sm">
-          <p className="text-sm text-neutral-700">
-            AI Mirror will listen and respond to your voice
-          </p>
-        </div>
+        {/* Info text */}
+        <p className="text-sm text-neutral-500 max-w-md text-center">
+          Your microphone will be used for voice interaction and real-time emotion detection with the AI assistant.
+        </p>
       </main>
     </div>
   );

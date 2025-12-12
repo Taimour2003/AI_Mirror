@@ -36,18 +36,55 @@ export default function VideoCallPage() {
     );
   }
 
-  // Get userName from session
-  const userName = 
-    (session?.user?.name as string | undefined) ||
-    session?.user?.email?.split("@")[0] ||
-    "User";
-
-  // Define a default avatar for video call
-  const avatar = {
+  const [userName, setUserName] = useState("User");
+  const [avatar, setAvatar] = useState({
     id: "video-ai",
     name: "AI Video Assistant",
     image: "/avatars/image2.avif"
-  };
+  });
+
+  // Load user name and avatar from database
+  useEffect(() => {
+    const loadUserData = async () => {
+      if (session?.user?.email) {
+        try {
+          // Fetch user name and avatar from database
+          const response = await fetch("/api/auth/get-user-name", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: session.user.email }),
+          });
+          
+          if (response.ok) {
+            const data = await response.json();
+            setUserName(data.name || session.user.email?.split("@")[0] || "User");
+            
+            // Set avatar from database
+            const avatarMap: { [key: string]: { name: string; image: string } } = {
+              "adam": { name: "Adam", image: "/avatars/image1.jpeg" },
+              "marcus": { name: "Marcus", image: "/avatars/image2.avif" },
+              "omar": { name: "Omar", image: "/avatars/image3.png" },
+              "david": { name: "David", image: "/avatars/image4.jpeg" },
+            };
+
+            const avatarId = data.avatarId || "marcus"; // Default to marcus
+            if (avatarMap[avatarId]) {
+              setAvatar({
+                id: avatarId,
+                name: avatarMap[avatarId].name,
+                image: avatarMap[avatarId].image
+              });
+            }
+          }
+        } catch (error) {
+          console.error("Error fetching user data:", error);
+          setUserName(session.user.email?.split("@")[0] || "User");
+        }
+      }
+    };
+
+    loadUserData();
+  }, [session]);
 
   // If call started, show VideoDisplay
   if (showCallDisplay) {

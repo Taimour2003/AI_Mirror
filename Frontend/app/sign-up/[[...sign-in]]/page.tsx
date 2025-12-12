@@ -9,7 +9,6 @@ import { ArrowRight, ArrowLeft, Mail } from "lucide-react";
 export default function SignUpPage() {
   const router = useRouter();
   const [step, setStep] = useState<"signup" | "verify">("signup");
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
@@ -34,7 +33,7 @@ export default function SignUpPage() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ email, name }),
+        body: JSON.stringify({ email }),
       });
 
       const data = await res.json();
@@ -92,13 +91,13 @@ export default function SignUpPage() {
         return;
       }
 
-      // Register user
+      // Register user (without name - will be added in onboarding)
       const registerRes = await fetch("/api/auth/register", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ email, password }),
       });
 
       const registerData = await registerRes.json();
@@ -109,10 +108,10 @@ export default function SignUpPage() {
         return;
       }
 
-      // Sign in and redirect
+      // Sign in and redirect to onboarding
       await signIn("credentials", {
         redirect: true,
-        callbackUrl: "/dashboard",
+        callbackUrl: "/onboarding",
         email,
         password,
       });
@@ -136,7 +135,7 @@ export default function SignUpPage() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ email, name }),
+        body: JSON.stringify({ email }),
       });
 
       const data = await res.json();
@@ -203,20 +202,6 @@ export default function SignUpPage() {
 
         {step === "signup" ? (
           <form onSubmit={handleSendOTP} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-neutral-700 mb-1">
-              Name
-            </label>
-            <input
-              type="text"
-              className="w-full px-4 py-3 rounded-xl border border-neutral-300 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              placeholder="Your name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-          </div>
-
           <div>
             <label className="block text-xs font-semibold text-neutral-700 mb-1">
               Email

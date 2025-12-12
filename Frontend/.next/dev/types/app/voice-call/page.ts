@@ -1,4 +1,4 @@
-// File: C:\Users\taimo\Desktop\Desktop_Work\FYP\Implementation\Fyp\Ai_Mirror\Frontend\app\voice-call\page.tsx
+// File: D:\Work\fyp\Frontend\app\voice-call\page.tsx
 import * as entry from '../../../../../app/voice-call/page.js'
 import type { ResolvingMetadata, ResolvingViewport } from 'next/dist/lib/metadata/types/metadata-interface.js'
 

@@ -1,7 +1,11 @@
 {
   "/api/auth/[...nextauth]/route": "app/api/auth/[...nextauth]/route.js",
-  "/page": "app/page.js",
+  "/api/auth/get-user-name/route": "app/api/auth/get-user-name/route.js",
   "/dashboard/page": "app/dashboard/page.js",
+  "/page": "app/page.js",
+  "/sign-up/[[...sign-in]]/page": "app/sign-up/[[...sign-in]]/page.js",
+  "/onboarding/page": "app/onboarding/page.js",
   "/voice-call/page": "app/voice-call/page.js",
-  "/insights/page": "app/insights/page.js"
+  "/sign-in/[[...sign-up]]/page": "app/sign-in/[[...sign-up]]/page.js",
+  "/chat/page": "app/chat/page.js"
 }

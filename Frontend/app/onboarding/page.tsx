@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
+import Image from "next/image";
 
 export default function OnboardingPage() {
   const router = useRouter();
@@ -15,10 +16,10 @@ export default function OnboardingPage() {
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
 
   const avatars = [
-    { id: "adam", name: "Adam", description: "Calm & Supportive" },
-    { id: "amina", name: "Amina", description: "Energetic & Positive" },
-    { id: "omar", name: "Omar", description: "Thoughtful & Wise" },
-    { id: "zara", name: "Zara", description: "Peaceful & Patient" },
+    { id: "adam", name: "Adam", description: "Calm & Supportive", image: "/avatars/image1.jpeg" },
+    { id: "marcus", name: "Marcus", description: "Energetic & Positive", image: "/avatars/image2.avif" },
+    { id: "omar", name: "Omar", description: "Thoughtful & Wise", image: "/avatars/image3.png" },
+    { id: "david", name: "David", description: "Peaceful & Patient", image: "/avatars/image4.jpeg" },
   ];
 
   // 🔐 Redirect if not logged in
@@ -28,38 +29,47 @@ export default function OnboardingPage() {
     }
   }, [status, router]);
 
-  // 🔍 Check if onboarding already completed (only check localStorage, not API)
+  // 🔍 Check if onboarding already completed from database
   useEffect(() => {
-    if (status === "authenticated" && typeof window !== "undefined") {
-      const isComplete = localStorage.getItem("onboardingComplete");
-      // Only redirect if onboarding is complete AND not intentionally reset
-      // If reset button was pressed, onboardingComplete will be removed
-      if (isComplete === "true") {
-        router.push("/dashboard");
+    const checkOnboarding = async () => {
+      if (status === "authenticated" && session?.user?.email) {
+        try {
+          const response = await fetch("/api/auth/check-onboarding");
+          const data = await response.json();
+          
+          if (data.onboardingCompleted) {
+            console.log("✅ Onboarding already complete, redirecting to dashboard");
+            router.push("/dashboard");
+          }
+        } catch (error) {
+          console.error("Error checking onboarding status:", error);
+        }
       }
-    }
-  }, [status, router]);
+    };
+    
+    checkOnboarding();
+  }, [status, session, router]);
 
-  // 🔤 Prefill name from session (name or email username)
-  useEffect(() => {
-    const sessionName =
-      (session?.user?.name as string | undefined) ||
-      session?.user?.email?.split("@")[0] ||
-      "";
-
-    if (sessionName && !preferredName) {
-      setPreferredName(sessionName);
-    }
-  }, [session, preferredName]);
+  // 🔤 Don't prefill name - let user enter it themselves
+  // useEffect(() => {
+  //   if (session?.user?.email && !preferredName) {
+  //     const emailUsername = session.user.email.split("@")[0];
+  //     setPreferredName(emailUsername);
+  //   }
+  // }, [session, preferredName]);
 
   const handleComplete = async () => {
     try {
       console.log("🚀 Completing onboarding...");
       
-      // Mark onboarding as completed via API
+      // Mark onboarding as completed and save name via API
       const response = await fetch("/api/auth/complete-onboarding", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ 
+          name: preferredName,
+          avatar: selectedAvatar 
+        }),
       });
 
       const data = await response.json();
@@ -272,8 +282,14 @@ export default function OnboardingPage() {
                         </svg>
                       </motion.div>
                     )}
-                    <div className="w-20 h-20 mx-auto mb-4 rounded-full overflow-hidden bg-neutral-100 flex items-center justify-center text-xl font-bold text-neutral-700">
-                      {avatar.name.charAt(0)}
+                    <div className="w-20 h-20 mx-auto mb-4 rounded-full overflow-hidden bg-neutral-100 relative">
+                      <Image
+                        src={avatar.image}
+                        alt={avatar.name}
+                        width={80}
+                        height={80}
+                        className="w-full h-full object-cover"
+                      />
                     </div>
                     <div className="text-base font-bold text-neutral-900">
                       {avatar.name}
