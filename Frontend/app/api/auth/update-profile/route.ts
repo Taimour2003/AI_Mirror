@@ -1,11 +1,9 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
-import { Pool } from "pg";
+import { pool } from "@/lib/db";
 
 export async function POST(req: Request) {
-  let tempPool: Pool | null = null;
-  
   try {
     const session = await getServerSession(authOptions);
 
@@ -26,17 +24,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // Create direct database connection
-    tempPool = new Pool({
-      user: 'postgres',
-      host: 'localhost',
-      database: 'ai_mirror',
-      password: 'kizilelma',
-      port: 5432,
-    });
-
     // Update user name
-    await tempPool.query(
+    await pool.query(
       "UPDATE auth_users SET name = $1 WHERE email = $2",
       [name.trim(), session.user.email]
     );
@@ -54,9 +43,6 @@ export async function POST(req: Request) {
       { error: "Failed to update profile" },
       { status: 500 }
     );
-  } finally {
-    if (tempPool) {
-      await tempPool.end();
-    }
+
   }
 }

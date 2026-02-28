@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { Pool } from "pg";
+import { pool } from "@/lib/db";
 import nodemailer from "nodemailer";
 
 // Generate 6-digit OTP
@@ -8,8 +8,6 @@ function generateOTP(): string {
 }
 
 export async function POST(req: Request) {
-  let tempPool: Pool | null = null;
-  
   try {
     const body = await req.json();
     const { email, name } = body;
@@ -21,17 +19,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // Create direct database connection
-    tempPool = new Pool({
-      user: 'postgres',
-      host: 'localhost',
-      database: 'ai_mirror',
-      password: 'kizilelma',
-      port: 5432,
-    });
-
     // Create OTP table if it doesn't exist
-    await tempPool.query(`
+    await pool.query(`
       CREATE TABLE IF NOT EXISTS otp_verifications (
         id SERIAL PRIMARY KEY,
         email TEXT NOT NULL,
@@ -43,7 +32,7 @@ export async function POST(req: Request) {
     `);
 
     // Delete any existing unverified OTPs for this email
-    const deleteResult = await tempPool.query(
+    const deleteResult = await pool.query(
       `DELETE FROM otp_verifications 
        WHERE email = $1 AND verified = FALSE`,
       [email]
@@ -57,7 +46,7 @@ export async function POST(req: Request) {
     console.log(`📧 Generated OTP ${otp} for ${email}, expires at ${expiresAt}`);
 
     // Store OTP in database
-    const insertResult = await tempPool.query(
+    const insertResult = await pool.query(
       `INSERT INTO otp_verifications (email, otp, expires_at) 
        VALUES ($1, $2, $3)
        RETURNING id, email, otp, expires_at`,
@@ -109,9 +98,5 @@ export async function POST(req: Request) {
       { error: "Failed to send OTP" },
       { status: 500 }
     );
-  } finally {
-    if (tempPool) {
-      await tempPool.end();
-    }
   }
 }

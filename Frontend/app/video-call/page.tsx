@@ -4,17 +4,19 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { motion } from "framer-motion";
-import {
-  Video,
-  ArrowLeft,
-  Brain,
-} from "lucide-react";
+import { Video, ArrowLeft, Brain } from "lucide-react";
 import VideoDisplay from "./VideoDisplay";
 
 export default function VideoCallPage() {
   const router = useRouter();
   const { data: session, status } = useSession();
   const [showCallDisplay, setShowCallDisplay] = useState(false);
+  const [userName, setUserName] = useState("User");
+  const [avatar, setAvatar] = useState({
+    id: "video-ai",
+    name: "AI Video Assistant",
+    image: "/avatars/image2.avif",
+  });
 
   // 🔐 Auth guard
   useEffect(() => {
@@ -22,6 +24,53 @@ export default function VideoCallPage() {
       router.push("/sign-in");
     }
   }, [status, router]);
+
+  // Load user name and avatar from database
+  useEffect(() => {
+    const loadUserData = async () => {
+      if (session?.user?.email) {
+        try {
+          // Fetch user name and avatar from database
+          const response = await fetch("/api/auth/get-user-name", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: session.user.email }),
+          });
+
+          if (response.ok) {
+            const data = await response.json();
+            setUserName(
+              data.name || session.user.email?.split("@")[0] || "User",
+            );
+
+            // Set avatar from database
+            const avatarMap: {
+              [key: string]: { name: string; image: string };
+            } = {
+              adam: { name: "Adam", image: "/avatars/image1.jpeg" },
+              marcus: { name: "Marcus", image: "/avatars/image2.avif" },
+              omar: { name: "Omar", image: "/avatars/image3.png" },
+              david: { name: "David", image: "/avatars/image4.jpeg" },
+            };
+
+            const avatarId = data.avatarId || "marcus"; // Default to marcus
+            if (avatarMap[avatarId]) {
+              setAvatar({
+                id: avatarId,
+                name: avatarMap[avatarId].name,
+                image: avatarMap[avatarId].image,
+              });
+            }
+          }
+        } catch (error) {
+          console.error("Error fetching user data:", error);
+          setUserName(session.user.email?.split("@")[0] || "User");
+        }
+      }
+    };
+
+    loadUserData();
+  }, [session]);
 
   const handleLogout = async () => {
     await signOut({ callbackUrl: "/sign-in" });
@@ -35,56 +84,6 @@ export default function VideoCallPage() {
       </div>
     );
   }
-
-  const [userName, setUserName] = useState("User");
-  const [avatar, setAvatar] = useState({
-    id: "video-ai",
-    name: "AI Video Assistant",
-    image: "/avatars/image2.avif"
-  });
-
-  // Load user name and avatar from database
-  useEffect(() => {
-    const loadUserData = async () => {
-      if (session?.user?.email) {
-        try {
-          // Fetch user name and avatar from database
-          const response = await fetch("/api/auth/get-user-name", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: session.user.email }),
-          });
-          
-          if (response.ok) {
-            const data = await response.json();
-            setUserName(data.name || session.user.email?.split("@")[0] || "User");
-            
-            // Set avatar from database
-            const avatarMap: { [key: string]: { name: string; image: string } } = {
-              "adam": { name: "Adam", image: "/avatars/image1.jpeg" },
-              "marcus": { name: "Marcus", image: "/avatars/image2.avif" },
-              "omar": { name: "Omar", image: "/avatars/image3.png" },
-              "david": { name: "David", image: "/avatars/image4.jpeg" },
-            };
-
-            const avatarId = data.avatarId || "marcus"; // Default to marcus
-            if (avatarMap[avatarId]) {
-              setAvatar({
-                id: avatarId,
-                name: avatarMap[avatarId].name,
-                image: avatarMap[avatarId].image
-              });
-            }
-          }
-        } catch (error) {
-          console.error("Error fetching user data:", error);
-          setUserName(session.user.email?.split("@")[0] || "User");
-        }
-      }
-    };
-
-    loadUserData();
-  }, [session]);
 
   // If call started, show VideoDisplay
   if (showCallDisplay) {
@@ -150,7 +149,7 @@ export default function VideoCallPage() {
             <Brain className="w-20 h-20 text-white" />
             <div className="absolute inset-0 rounded-full bg-gradient-to-t from-primary-900/40 to-transparent"></div>
           </div>
-          
+
           {/* Pulse animation ring */}
           <motion.div
             animate={{ scale: [1, 1.2, 1], opacity: [0.5, 0, 0.5] }}
@@ -170,17 +169,14 @@ export default function VideoCallPage() {
         </div>
 
         {/* Start Call Button */}
-        <motion.div
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
-        >
+        <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
           <button
             onClick={() => setShowCallDisplay(true)}
             className="group relative px-12 py-6 rounded-2xl bg-gradient-to-br from-primary-900 to-primary-700 text-white font-semibold text-lg shadow-2xl hover:shadow-primary-500/50 transition-all overflow-hidden"
           >
             {/* Animated background gradient */}
             <div className="absolute inset-0 bg-gradient-to-br from-primary-700 to-primary-900 opacity-0 group-hover:opacity-100 transition-opacity"></div>
-            
+
             {/* Content */}
             <div className="relative z-10 flex items-center gap-4">
               <Video className="w-7 h-7" />
@@ -191,7 +187,8 @@ export default function VideoCallPage() {
 
         {/* Info text */}
         <p className="text-sm text-neutral-500 max-w-md text-center">
-          Your camera and microphone will be used for facial expression detection and voice interaction with the AI assistant.
+          Your camera and microphone will be used for facial expression
+          detection and voice interaction with the AI assistant.
         </p>
       </main>
     </div>

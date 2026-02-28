@@ -1,4 +1,4 @@
-// File: D:\Work\fyp\Frontend\app\api\auth\get-user-name\route.ts
+// File: C:\Users\taimo\Desktop\Desktop_Work\FYP\Implementation\Fyp\Ai_Mirror\Frontend\app\api\auth\get-user-name\route.ts
 import * as entry from '../../../../../../../app/api/auth/get-user-name/route.js'
 import type { NextRequest } from 'next/server.js'
 

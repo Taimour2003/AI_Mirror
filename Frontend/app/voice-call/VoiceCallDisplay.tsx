@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Mic, MicOff, PhoneOff, Video } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, Video } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 
@@ -29,25 +29,41 @@ export default function VoiceCallDisplay({
   const [isProcessing, setIsProcessing] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
   const [transcript, setTranscript] = useState<string>("");
+  const [partialTranscript, setPartialTranscript] = useState<string>(""); // For accumulating real-time words
   const [sentiment, setSentiment] = useState<{
     emotion: string;
     confidence: number;
   } | null>(null);
-  const [connectionStatus, setConnectionStatus] = useState<string>("Connecting...");
+  const [voiceEmotion, setVoiceEmotion] = useState<{
+    emotion: string;
+    confidence: number;
+    features?: {
+      pitch_mean: number;
+      energy_mean: number;
+    };
+  } | null>(null);
+  const [aiResponse, setAiResponse] = useState<string>("");
+  const [isAISpeaking, setIsAISpeaking] = useState(false);
+  const [connectionStatus, setConnectionStatus] =
+    useState<string>("Connecting...");
   const [audioLevel, setAudioLevel] = useState<number>(0);
   const transcriptTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  
+  const heartbeatIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const reconnectAttemptsRef = useRef<number>(0);
+  const maxReconnectAttempts = 5;
+
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const signallingWsRef = useRef<WebSocket | null>(null);
   const iceCandidateQueue = useRef<RTCIceCandidateInit[]>([]);
-  
+
   // Pre-compute random values for audio wave animation (stable across re-renders)
-  const [audioWaveConfig] = useState(() => 
+  const [audioWaveConfig] = useState(() =>
     Array.from({ length: 20 }, (_, i) => ({
       heightMultiplier: Math.random() * 2,
       duration: 0.5 + Math.random(),
-      delay: i * 0.05
-    }))
+      delay: i * 0.05,
+    })),
   );
 
   useEffect(() => {
@@ -67,8 +83,8 @@ export default function VoiceCallDisplay({
             echoCancellation: true,
             noiseSuppression: true,
             autoGainControl: true,
-            sampleRate: 48000,  // High quality sample rate
-            channelCount: 1     // Mono for better voice clarity
+            sampleRate: 48000, // High quality sample rate
+            channelCount: 1, // Mono for better voice clarity
           },
           video: false,
         });
@@ -76,7 +92,7 @@ export default function VoiceCallDisplay({
           console.log("🎤 Audio stream started successfully.", stream);
           mediaStreamRef.current = stream;
           setMicActive(true);
-          
+
           // Setup WebRTC connection
           await setupWebRTCConnection(stream);
         } else {
@@ -93,9 +109,9 @@ export default function VoiceCallDisplay({
     const setupWebRTCConnection = async (stream: MediaStream) => {
       // Create RTCPeerConnection
       pcRef.current = new RTCPeerConnection({
-        iceServers: [],  // Localhost mode
+        iceServers: [], // Localhost mode
         iceTransportPolicy: "all",
-        iceCandidatePoolSize: 10
+        iceCandidatePoolSize: 10,
       });
 
       console.log("🔗 Creating RTCPeerConnection for voice call");
@@ -116,7 +132,8 @@ export default function VoiceCallDisplay({
 
       const updateAudioLevel = () => {
         analyser.getByteFrequencyData(dataArray);
-        const avg = dataArray.reduce((sum, val) => sum + val, 0) / dataArray.length;
+        const avg =
+          dataArray.reduce((sum, val) => sum + val, 0) / dataArray.length;
         setAudioLevel(Math.round(avg));
         requestAnimationFrame(updateAudioLevel);
       };
@@ -131,7 +148,7 @@ export default function VoiceCallDisplay({
               JSON.stringify({
                 type: "candidate",
                 candidate: event.candidate.toJSON(),
-              })
+              }),
             );
           } else {
             iceCandidateQueue.current.push(event.candidate.toJSON());
@@ -143,7 +160,9 @@ export default function VoiceCallDisplay({
       pcRef.current.onconnectionstatechange = () => {
         const state = pcRef.current?.connectionState;
         console.log("🔄 Connection state:", state);
-        setConnectionStatus(state === "connected" ? "Connected" : state || "Connecting...");
+        setConnectionStatus(
+          state === "connected" ? "Connected" : state || "Connecting...",
+        );
       };
 
       // Setup signalling WebSocket
@@ -152,11 +171,24 @@ export default function VoiceCallDisplay({
 
       ws.onopen = async () => {
         console.log("✅ Signalling WebSocket opened");
-        
+        reconnectAttemptsRef.current = 0; // Reset reconnection counter
+        setConnectionStatus("Connecting...");
+
+        // Start heartbeat to keep connection alive
+        if (heartbeatIntervalRef.current) {
+          clearInterval(heartbeatIntervalRef.current);
+        }
+        heartbeatIntervalRef.current = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "ping" }));
+            console.log("💓 Heartbeat sent");
+          }
+        }, 15000); // Send heartbeat every 15 seconds
+
         // Create and send offer
         const offer = await pcRef.current!.createOffer();
         await pcRef.current!.setLocalDescription(offer);
-        
+
         ws.send(
           JSON.stringify({
             type: "offer",
@@ -164,21 +196,21 @@ export default function VoiceCallDisplay({
               sdp: offer.sdp,
               type: offer.type,
             },
-          })
+          }),
         );
         console.log("📤 Sent offer");
       };
 
       ws.onmessage = async (evt) => {
         const msg = JSON.parse(evt.data);
-        
+
         try {
           if (msg.type === "answer") {
             console.log("📥 Received answer");
             await pcRef.current!.setRemoteDescription(
-              new RTCSessionDescription(msg.answer)
+              new RTCSessionDescription(msg.answer),
             );
-            
+
             // Send queued ICE candidates
             while (iceCandidateQueue.current.length > 0) {
               const candidate = iceCandidateQueue.current.shift();
@@ -188,29 +220,91 @@ export default function VoiceCallDisplay({
             }
           } else if (msg.type === "processing_start") {
             console.log("⚡ Processing audio in real-time...");
+
+            // Stop any ongoing AI speech when user starts speaking
+            if (isAISpeaking && window.speechSynthesis.speaking) {
+              window.speechSynthesis.cancel();
+              setIsAISpeaking(false);
+            }
+
+            // Clear previous partial transcript when new speech starts
+            setPartialTranscript("");
             setIsProcessing(true);
           } else if (msg.type === "transcript") {
             console.log("📝 Real-time transcript received:", msg.text);
             console.log("🎭 Sentiment:", msg.sentiment);
+            console.log("🤖 AI Response:", msg.ai_response);
+
+            // Stop any ongoing AI speech when new transcript arrives
+            if (isAISpeaking && window.speechSynthesis.speaking) {
+              window.speechSynthesis.cancel();
+              setIsAISpeaking(false);
+            }
+
             setIsProcessing(false);
+
+            // Accumulate partial transcripts for continuous display
+            setPartialTranscript((prev) => {
+              const newText = prev ? `${prev} ${msg.text}` : msg.text;
+              return newText;
+            });
             setTranscript(msg.text);
-            
+
             // Update sentiment if available
             if (msg.sentiment && !msg.sentiment.error) {
               setSentiment({
                 emotion: msg.sentiment.emotion,
-                confidence: msg.sentiment.confidence
+                confidence: msg.sentiment.confidence,
               });
             }
-            
-            // Auto-clear transcript after 5 seconds to keep display fresh
+
+            // Handle AI response with text-to-speech
+            if (msg.ai_response) {
+              setAiResponse(msg.ai_response);
+              setIsAISpeaking(true);
+
+              // Use browser's Web Speech API for text-to-speech
+              const utterance = new SpeechSynthesisUtterance(msg.ai_response);
+              utterance.rate = 0.9;
+              utterance.pitch = 1.0;
+              utterance.volume = 1.0;
+
+              utterance.onend = () => {
+                setIsAISpeaking(false);
+              };
+
+              utterance.onerror = (error) => {
+                console.error("❌ Text-to-speech error:", error);
+                setIsAISpeaking(false);
+              };
+
+              window.speechSynthesis.speak(utterance);
+            }
+
+            // Auto-clear transcript after 30 seconds to keep display fresh
+            // Keep aiResponse and voiceEmotion visible longer
             if (transcriptTimeoutRef.current) {
               clearTimeout(transcriptTimeoutRef.current);
             }
             transcriptTimeoutRef.current = setTimeout(() => {
               setTranscript("");
+              setPartialTranscript("");
               setSentiment(null);
-            }, 5000);
+              // Don't clear aiResponse - let it persist until next response
+            }, 30000);
+          } else if (msg.type === "voice_emotion") {
+            console.log(
+              "🎤 Voice emotion detected:",
+              msg.emotion,
+              `(${(msg.confidence * 100).toFixed(1)}%)`,
+            );
+
+            // Update voice emotion state
+            setVoiceEmotion({
+              emotion: msg.emotion,
+              confidence: msg.confidence,
+              features: msg.features,
+            });
           } else if (msg.type === "error") {
             console.error("❌ Error from backend:", msg.message);
             setIsProcessing(false);
@@ -222,10 +316,38 @@ export default function VoiceCallDisplay({
 
       ws.onerror = (err) => {
         console.error("❌ WebSocket error:", err);
+        setConnectionStatus("Error");
       };
 
-      ws.onclose = () => {
-        console.log("🔌 Signalling WebSocket closed");
+      ws.onclose = (event) => {
+        console.log("🔌 Signalling WebSocket closed", event.code, event.reason);
+        setConnectionStatus("Disconnected");
+
+        // Clear heartbeat
+        if (heartbeatIntervalRef.current) {
+          clearInterval(heartbeatIntervalRef.current);
+          heartbeatIntervalRef.current = null;
+        }
+
+        // Attempt reconnection if not intentional disconnect
+        if (isMounted && reconnectAttemptsRef.current < maxReconnectAttempts) {
+          reconnectAttemptsRef.current++;
+          const delay = Math.min(1000 * reconnectAttemptsRef.current, 5000);
+          console.log(
+            `🔄 Reconnecting in ${delay}ms (attempt ${reconnectAttemptsRef.current}/${maxReconnectAttempts})`,
+          );
+
+          reconnectTimeoutRef.current = setTimeout(() => {
+            if (isMounted && mediaStreamRef.current) {
+              console.log("🔄 Attempting to reconnect...");
+              setupWebRTCConnection(mediaStreamRef.current);
+            }
+          }, delay);
+        } else if (reconnectAttemptsRef.current >= maxReconnectAttempts) {
+          console.error("❌ Max reconnection attempts reached");
+          setConnectionStatus("Failed");
+          alert("Connection lost. Please refresh the page to reconnect.");
+        }
       };
     };
 
@@ -240,21 +362,31 @@ export default function VoiceCallDisplay({
         });
         mediaStreamRef.current = null;
       }
-      
+
       // Cleanup WebRTC
       if (pcRef.current) {
         pcRef.current.close();
         pcRef.current = null;
       }
-      
+
       if (signallingWsRef.current) {
         signallingWsRef.current.close();
         signallingWsRef.current = null;
       }
-      
+
       // Clear transcript timeout
       if (transcriptTimeoutRef.current) {
         clearTimeout(transcriptTimeoutRef.current);
+      }
+
+      // Clear heartbeat
+      if (heartbeatIntervalRef.current) {
+        clearInterval(heartbeatIntervalRef.current);
+      }
+
+      // Clear reconnect timeout
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
       }
     };
   }, []);
@@ -307,12 +439,20 @@ export default function VoiceCallDisplay({
       <div className="absolute top-0 left-0 right-0 z-20 bg-white/70 backdrop-blur-xl border-b border-neutral-200/80 shadow-sm p-6">
         <div className="flex justify-between items-center">
           <div className="flex items-center gap-3">
-            <div className={`w-3 h-3 rounded-full ${
-              connectionStatus === "Connected" ? "bg-green-500 animate-pulse" : "bg-yellow-500"
-            }`} />
-            <span className="text-sm font-medium text-neutral-700">{connectionStatus}</span>
+            <div
+              className={`w-3 h-3 rounded-full ${
+                connectionStatus === "Connected"
+                  ? "bg-green-500 animate-pulse"
+                  : "bg-yellow-500"
+              }`}
+            />
+            <span className="text-sm font-medium text-neutral-700">
+              {connectionStatus}
+            </span>
           </div>
-          <div className="text-sm font-mono text-neutral-600">{formatDuration(callDuration)}</div>
+          <div className="text-sm font-mono text-neutral-600">
+            {formatDuration(callDuration)}
+          </div>
         </div>
       </div>
 
@@ -321,22 +461,26 @@ export default function VoiceCallDisplay({
         {/* Left side - User */}
         <div className="flex-1 relative flex items-center justify-center bg-gradient-to-br from-white/60 to-primary-50/40 backdrop-blur-sm">
           <div className="absolute inset-0 bg-gradient-to-br from-primary-100/40 via-transparent to-primary-50/20" />
-          
+
           <div className="relative z-10 flex flex-col items-center">
-            {/* User initial circle (no image) */}
+            {/* User avatar with glow */}
             <div className="relative mb-6">
               <div className="absolute inset-0 bg-gradient-to-br from-primary-400 to-primary-600 rounded-full blur-2xl opacity-40 animate-pulse" />
-              <div className="relative w-40 h-40 rounded-full bg-gradient-to-br from-primary-600 to-primary-800 flex items-center justify-center border-4 border-white shadow-2xl ring-4 ring-primary-100">
-                <span className="text-6xl font-bold text-white">
-                  {userName.charAt(0).toUpperCase()}
-                </span>
-              </div>
+              <Image
+                src={avatar?.image || "/placeholder.svg"}
+                alt={userName}
+                width={160}
+                height={160}
+                className="relative w-40 h-40 rounded-full object-cover border-4 border-white shadow-2xl ring-4 ring-primary-100"
+              />
             </div>
-            
+
             {/* User name */}
-            <h2 className="text-2xl font-bold text-neutral-900 mb-2">{userName}</h2>
+            <h2 className="text-2xl font-bold text-neutral-900 mb-2">
+              {userName}
+            </h2>
             <p className="text-sm text-neutral-500 mb-8">You</p>
-            
+
             {/* Audio wave visualization for user */}
             {micActive && !isMuted && (
               <div className="flex items-center justify-center gap-1 h-16 mb-4">
@@ -353,7 +497,7 @@ export default function VoiceCallDisplay({
                 ))}
               </div>
             )}
-            
+
             {/* Mute indicator */}
             {isMuted && (
               <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-red-50 border border-red-200">
@@ -361,7 +505,7 @@ export default function VoiceCallDisplay({
                 <span className="text-sm text-red-600 font-medium">Muted</span>
               </div>
             )}
-            
+
             {/* Audio level indicator */}
             {!isMuted && micActive && (
               <div className="w-48 mt-4">
@@ -380,83 +524,325 @@ export default function VoiceCallDisplay({
         <div className="w-px bg-gradient-to-b from-transparent via-neutral-300 to-transparent" />
 
         {/* Right side - AI Avatar */}
-        <div className="flex-1 relative flex items-center justify-center bg-gradient-to-br from-white/60 to-sage-50/40 backdrop-blur-sm pb-32">
+        <div className="flex-1 relative flex items-center justify-center bg-gradient-to-br from-white/60 to-sage-50/40 backdrop-blur-sm">
           <div className="absolute inset-0 bg-gradient-to-br from-sage-100/40 via-transparent to-sage-50/20" />
-          
-          <div className="relative z-10 flex flex-col items-center max-h-full overflow-y-auto px-4">
+
+          <div className="relative z-10 flex flex-col items-center">
             {/* AI avatar with glow */}
-            <div className="relative mb-4 mt-6">
+            <div className="relative mb-6">
               <div className="absolute inset-0 bg-gradient-to-br from-sage-400 to-primary-500 rounded-full blur-2xl opacity-40 animate-pulse" />
               <Image
                 src={avatar?.image || "/placeholder.svg"}
                 alt="AI Mirror"
-                width={140}
-                height={140}
-                className="relative w-36 h-36 rounded-full object-cover border-4 border-white shadow-2xl ring-4 ring-sage-100"
+                width={160}
+                height={160}
+                className="relative w-40 h-40 rounded-full object-cover border-4 border-white shadow-2xl ring-4 ring-sage-100"
               />
             </div>
-            
+
             {/* AI name */}
-            <h2 className="text-xl font-bold text-neutral-900 mb-1">{avatar?.name || "AI Mirror"}</h2>
-            <p className="text-xs text-neutral-500 mb-4">AI Assistant</p>
-            
+            <h2 className="text-2xl font-bold text-neutral-900 mb-2">
+              {avatar?.name || "AI Mirror"}
+            </h2>
+            <p className="text-sm text-neutral-500 mb-8">AI Assistant</p>
+
             {/* Real-time processing indicator */}
             {isProcessing && (
               <div className="flex items-center gap-2 mt-4 px-4 py-2 rounded-full bg-gradient-to-r from-primary-50 to-sage-50 border border-primary-300 shadow-md">
                 <div className="flex gap-1">
-                  <div className="w-1.5 h-1.5 bg-gradient-to-br from-primary-500 to-sage-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                  <div className="w-1.5 h-1.5 bg-gradient-to-br from-primary-500 to-sage-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                  <div className="w-1.5 h-1.5 bg-gradient-to-br from-primary-500 to-sage-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                  <div
+                    className="w-1.5 h-1.5 bg-gradient-to-br from-primary-500 to-sage-500 rounded-full animate-bounce"
+                    style={{ animationDelay: "0ms" }}
+                  />
+                  <div
+                    className="w-1.5 h-1.5 bg-gradient-to-br from-primary-500 to-sage-500 rounded-full animate-bounce"
+                    style={{ animationDelay: "150ms" }}
+                  />
+                  <div
+                    className="w-1.5 h-1.5 bg-gradient-to-br from-primary-500 to-sage-500 rounded-full animate-bounce"
+                    style={{ animationDelay: "300ms" }}
+                  />
                 </div>
-                <span className="text-sm text-primary-700 font-medium">⚡ Processing audio...</span>
+                <span className="text-sm text-primary-700 font-medium">
+                  ⚡ Processing audio...
+                </span>
               </div>
             )}
-            
+
             {/* Transcript with streaming indicator */}
-            {transcript && (
-              <div className="w-full max-w-lg px-6 py-4 bg-white/90 backdrop-blur-sm border border-neutral-200 rounded-xl shadow-lg mt-4 mb-6">
+            {(partialTranscript ||
+              transcript ||
+              isProcessing ||
+              aiResponse ||
+              voiceEmotion) && (
+              <div className="max-w-md px-6 py-4 bg-white/80 backdrop-blur-sm border border-neutral-200 rounded-xl shadow-sm mt-4">
                 <div className="flex items-center gap-2 mb-2">
-                  <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                  <p className="text-xs text-neutral-500 font-semibold">Real-Time Transcript</p>
+                  {isProcessing && !partialTranscript ? (
+                    <>
+                      <div className="flex gap-0.5">
+                        <span
+                          className="inline-block w-1 h-3 bg-blue-500 rounded animate-pulse"
+                          style={{ animationDelay: "0ms" }}
+                        ></span>
+                        <span
+                          className="inline-block w-1 h-3 bg-blue-500 rounded animate-pulse"
+                          style={{ animationDelay: "150ms" }}
+                        ></span>
+                        <span
+                          className="inline-block w-1 h-3 bg-blue-500 rounded animate-pulse"
+                          style={{ animationDelay: "300ms" }}
+                        ></span>
+                      </div>
+                      <p className="text-xs text-blue-600 font-semibold animate-pulse">
+                        🎤 Listening...
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                      <p className="text-xs text-neutral-500">
+                        {isProcessing
+                          ? "Speaking (live)"
+                          : "Real-Time Transcript"}
+                      </p>
+                    </>
+                  )}
                 </div>
-                <p className="text-sm text-neutral-700 leading-relaxed">{transcript}</p>
-                
+                {isProcessing && !partialTranscript ? (
+                  <p className="text-sm text-neutral-500 italic">
+                    Capturing your voice...
+                  </p>
+                ) : (
+                  <p className="text-sm text-neutral-700 leading-relaxed">
+                    {partialTranscript || transcript}
+                  </p>
+                )}
+
                 {/* Sentiment Analysis Display */}
                 {sentiment && (
-                  <div className="mt-4 pt-4 border-t border-neutral-200">
-                    <p className="text-xs text-neutral-500 mb-3 font-semibold">🎭 Emotion Analysis (RoBERTa)</p>
+                  <div className="mt-3 pt-3 border-t border-neutral-200">
+                    <p className="text-xs text-neutral-500 mb-2">
+                      🎭 Sentiment Analysis (RoBERTa)
+                    </p>
                     <div className="flex items-center gap-3">
-                      <span className={`text-2xl font-bold capitalize ${
-                        ['joy', 'amusement', 'excitement', 'gratitude', 'love', 'optimism', 'approval', 'admiration', 'caring', 'pride', 'relief'].includes(sentiment.emotion) ? 'text-green-600' :
-                        ['anger', 'annoyance', 'disappointment', 'disapproval', 'disgust', 'embarrassment', 'fear', 'grief', 'nervousness', 'remorse', 'sadness'].includes(sentiment.emotion) ? 'text-red-600' :
-                        'text-yellow-600'
-                      }`}>
-                        {['joy', 'amusement', 'excitement'].includes(sentiment.emotion) ? '😄' :
-                         ['anger', 'annoyance'].includes(sentiment.emotion) ? '😠' :
-                         ['sadness', 'grief', 'disappointment'].includes(sentiment.emotion) ? '😞' :
-                         ['fear', 'nervousness'].includes(sentiment.emotion) ? '😰' :
-                         ['love', 'caring'].includes(sentiment.emotion) ? '🥰' :
-                         ['surprise'].includes(sentiment.emotion) ? '😲' :
-                         ['confusion', 'curiosity'].includes(sentiment.emotion) ? '🤔' : '😐'}
-                        {' '}{sentiment.emotion}
+                      <span
+                        className={`text-xl font-bold capitalize ${
+                          [
+                            "joy",
+                            "amusement",
+                            "excitement",
+                            "gratitude",
+                            "love",
+                            "optimism",
+                            "approval",
+                            "admiration",
+                            "caring",
+                            "pride",
+                            "relief",
+                          ].includes(sentiment.emotion)
+                            ? "text-green-600"
+                            : [
+                                  "anger",
+                                  "annoyance",
+                                  "disappointment",
+                                  "disapproval",
+                                  "disgust",
+                                  "embarrassment",
+                                  "fear",
+                                  "grief",
+                                  "nervousness",
+                                  "remorse",
+                                  "sadness",
+                                ].includes(sentiment.emotion)
+                              ? "text-red-600"
+                              : "text-yellow-600"
+                        }`}
+                      >
+                        {["joy", "amusement", "excitement"].includes(
+                          sentiment.emotion,
+                        )
+                          ? "😄"
+                          : ["anger", "annoyance"].includes(sentiment.emotion)
+                            ? "😠"
+                            : ["sadness", "grief", "disappointment"].includes(
+                                  sentiment.emotion,
+                                )
+                              ? "😞"
+                              : ["fear", "nervousness"].includes(
+                                    sentiment.emotion,
+                                  )
+                                ? "😰"
+                                : ["love", "caring"].includes(sentiment.emotion)
+                                  ? "🥰"
+                                  : ["surprise"].includes(sentiment.emotion)
+                                    ? "😲"
+                                    : ["confusion", "curiosity"].includes(
+                                          sentiment.emotion,
+                                        )
+                                      ? "🤔"
+                                      : "😐"}{" "}
+                        {sentiment.emotion}
                       </span>
                       <div className="flex-1">
-                        <div className="flex justify-between text-xs text-neutral-600 mb-1.5 font-medium">
+                        <div className="flex justify-between text-xs text-neutral-500 mb-1">
                           <span>Confidence</span>
                           <span>{sentiment.confidence}%</span>
                         </div>
-                        <div className="w-full bg-neutral-200 rounded-full h-2 overflow-hidden">
+                        <div className="w-full bg-neutral-200 rounded-full h-1.5 overflow-hidden">
                           <div
                             className={`h-full transition-all duration-300 ${
-                              ['joy', 'amusement', 'excitement', 'gratitude', 'love', 'optimism', 'approval', 'admiration', 'caring', 'pride', 'relief'].includes(sentiment.emotion) ? 'bg-green-500' :
-                              ['anger', 'annoyance', 'disappointment', 'disapproval', 'disgust', 'embarrassment', 'fear', 'grief', 'nervousness', 'remorse', 'sadness'].includes(sentiment.emotion) ? 'bg-red-500' :
-                              'bg-yellow-500'
+                              [
+                                "joy",
+                                "amusement",
+                                "excitement",
+                                "gratitude",
+                                "love",
+                                "optimism",
+                                "approval",
+                                "admiration",
+                                "caring",
+                                "pride",
+                                "relief",
+                              ].includes(sentiment.emotion)
+                                ? "bg-green-500"
+                                : [
+                                      "anger",
+                                      "annoyance",
+                                      "disappointment",
+                                      "disapproval",
+                                      "disgust",
+                                      "embarrassment",
+                                      "fear",
+                                      "grief",
+                                      "nervousness",
+                                      "remorse",
+                                      "sadness",
+                                    ].includes(sentiment.emotion)
+                                  ? "bg-red-500"
+                                  : "bg-yellow-500"
                             }`}
                             style={{ width: `${sentiment.confidence}%` }}
                           />
                         </div>
                       </div>
                     </div>
+                  </div>
+                )}
+
+                {/* Voice Emotion Detection Display (NEW!) */}
+                {voiceEmotion && (
+                  <div className="mt-3 pt-3 border-t border-neutral-200">
+                    <p className="text-xs text-neutral-500 mb-2">
+                      🎤 Voice Tone Analysis (Acoustic Features)
+                    </p>
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={`text-xl font-bold capitalize ${
+                          ["happy"].includes(voiceEmotion.emotion)
+                            ? "text-green-600"
+                            : ["angry", "fear"].includes(voiceEmotion.emotion)
+                              ? "text-red-600"
+                              : ["sad"].includes(voiceEmotion.emotion)
+                                ? "text-blue-600"
+                                : ["surprise"].includes(voiceEmotion.emotion)
+                                  ? "text-purple-600"
+                                  : "text-gray-600"
+                        }`}
+                      >
+                        {voiceEmotion.emotion === "happy"
+                          ? "😊"
+                          : voiceEmotion.emotion === "angry"
+                            ? "😡"
+                            : voiceEmotion.emotion === "sad"
+                              ? "😢"
+                              : voiceEmotion.emotion === "fear"
+                                ? "😨"
+                                : voiceEmotion.emotion === "surprise"
+                                  ? "😲"
+                                  : "😐"}{" "}
+                        {voiceEmotion.emotion}
+                      </span>
+                      <div className="flex-1">
+                        <div className="flex justify-between text-xs text-neutral-500 mb-1">
+                          <span>Voice Confidence</span>
+                          <span>
+                            {(voiceEmotion.confidence * 100).toFixed(0)}%
+                          </span>
+                        </div>
+                        <div className="w-full bg-neutral-200 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className={`h-full transition-all duration-300 ${
+                              ["happy"].includes(voiceEmotion.emotion)
+                                ? "bg-green-500"
+                                : ["angry", "fear"].includes(
+                                      voiceEmotion.emotion,
+                                    )
+                                  ? "bg-red-500"
+                                  : ["sad"].includes(voiceEmotion.emotion)
+                                    ? "bg-blue-500"
+                                    : ["surprise"].includes(
+                                          voiceEmotion.emotion,
+                                        )
+                                      ? "bg-purple-500"
+                                      : "bg-gray-500"
+                            }`}
+                            style={{
+                              width: `${voiceEmotion.confidence * 100}%`,
+                            }}
+                          />
+                        </div>
+                        {voiceEmotion.features && (
+                          <div className="mt-2 text-xs text-neutral-400 space-y-1">
+                            <div className="flex justify-between">
+                              <span>Pitch:</span>
+                              <span>
+                                {voiceEmotion.features.pitch_mean.toFixed(0)} Hz
+                              </span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>Energy:</span>
+                              <span>
+                                {(
+                                  voiceEmotion.features.energy_mean * 100
+                                ).toFixed(1)}
+                                %
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* AI Response Display */}
+                {aiResponse && (
+                  <div className="mt-3 pt-3 border-t border-neutral-200">
+                    <p className="text-xs text-neutral-500 mb-2 flex items-center gap-2">
+                      🤖 AI Response (DeepSeek)
+                      {isAISpeaking && (
+                        <span className="flex gap-1">
+                          <span className="w-1 h-2 bg-blue-500 rounded-full animate-pulse"></span>
+                          <span
+                            className="w-1 h-2 bg-blue-500 rounded-full animate-pulse"
+                            style={{ animationDelay: "0.2s" }}
+                          ></span>
+                          <span
+                            className="w-1 h-2 bg-blue-500 rounded-full animate-pulse"
+                            style={{ animationDelay: "0.4s" }}
+                          ></span>
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-sm text-blue-700 leading-relaxed italic font-medium">
+                      &ldquo;{aiResponse}&rdquo;
+                    </p>
+                    {isAISpeaking && (
+                      <p className="text-xs text-blue-500 mt-2 flex items-center gap-2">
+                        <span className="inline-block w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse"></span>
+                        AI is speaking...
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -503,7 +889,7 @@ export default function VoiceCallDisplay({
             <PhoneOff size={24} className="text-white" />
           </button>
         </div>
-        
+
         {/* Help text */}
         <p className="text-center text-xs text-neutral-500 mt-4">
           Press ESC to end call • Click video icon to switch to video call

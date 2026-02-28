@@ -8,9 +8,9 @@ if (!process.env.DB_PASSWORD) {
 const pool = new Pool({
   user: process.env.DB_USER || 'postgres',
   host: process.env.DB_HOST || 'localhost',
-  database: process.env.DB_NAME || 'ai_mirror',
-  password: process.env.DB_PASSWORD || 'kizilelma',
-  port: parseInt(process.env.DB_PORT) || 5432,
+  database: process.env.DB_NAME || 'AiMirror_Db',
+  password: process.env.DB_PASSWORD || '38742118',
+  port: parseInt(process.env.DB_PORT) || 5433,
 });
 
 // Test connection on startup

@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
-import { Pool } from "pg";
+import { pool } from "@/lib/db";
 
 export async function GET(request: NextRequest) {
-  let tempPool: Pool | null = null;
-  
   try {
     const session = await getServerSession(authOptions);
     
@@ -13,17 +11,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Create direct database connection
-    tempPool = new Pool({
-      user: 'postgres',
-      host: 'localhost',
-      database: 'ai_mirror',
-      password: 'kizilelma',
-      port: 5432,
-    });
-
     // Check onboarding status
-    const result = await tempPool.query(
+    const result = await pool.query(
       "SELECT onboarding_completed FROM auth_users WHERE email = $1",
       [session.user.email]
     );
@@ -41,9 +30,5 @@ export async function GET(request: NextRequest) {
       { error: "Failed to check onboarding status" },
       { status: 500 }
     );
-  } finally {
-    if (tempPool) {
-      await tempPool.end();
-    }
   }
 }

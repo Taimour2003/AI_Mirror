@@ -6,6 +6,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from .serializers import RegisterSerializer
 import aiohttp
 import asyncio
+import re
 from django.conf import settings
 import logging
 
@@ -125,6 +126,8 @@ async def generate_ai_response(user_text, emotion):
                 if response.status == 200:
                     data = await response.json()
                     ai_text = data["choices"][0]["message"]["content"]
+                    # Strip DeepSeek R1 <think>...</think> reasoning tags
+                    ai_text = re.sub(r'<think>.*?</think>', '', ai_text, flags=re.DOTALL).strip()
                     logger.info(f"✅ AI RESPONSE: '{ai_text}'")
                     return ai_text
                 else:

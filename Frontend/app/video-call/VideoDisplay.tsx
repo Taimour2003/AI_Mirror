@@ -39,6 +39,14 @@ export default function VideoDisplay({
     confidence: number;
   } | null>(null);
   const [aiResponse, setAiResponse] = useState<string>("");
+  const [voiceEmotion, setVoiceEmotion] = useState<{
+    emotion: string;
+    confidence: number;
+    features?: {
+      pitch_mean: number;
+      energy_mean: number;
+    };
+  } | null>(null);
 
   // WebSocket and WebRTC refs
   const emotionWsRef = useRef<WebSocket | null>(null);
@@ -47,11 +55,15 @@ export default function VideoDisplay({
   const iceCandidateQueue = useRef<RTCIceCandidate[]>([]);
   const audioContextRef = useRef<AudioContext | null>(null);
   const animationFrameRef = useRef<number | null>(null);
+  const emotionHeartbeatRef = useRef<NodeJS.Timeout | null>(null);
+  const signallingHeartbeatRef = useRef<NodeJS.Timeout | null>(null);
 
   // Helper function to process queued ICE candidates
   const processQueuedCandidates = async () => {
     if (pcRef.current && iceCandidateQueue.current.length > 0) {
-      console.log(`🔄 Processing ${iceCandidateQueue.current.length} queued ICE candidates`);
+      console.log(
+        `🔄 Processing ${iceCandidateQueue.current.length} queued ICE candidates`,
+      );
       for (const candidate of iceCandidateQueue.current) {
         try {
           await pcRef.current.addIceCandidate(candidate);
@@ -65,7 +77,10 @@ export default function VideoDisplay({
   };
 
   // WebRTC Peer Connection Setup (must be defined before use)
-  const setupPeerConnection = async (stream: MediaStream, socket: WebSocket) => {
+  const setupPeerConnection = async (
+    stream: MediaStream,
+    socket: WebSocket,
+  ) => {
     // Close existing connection if any
     if (pcRef.current) {
       pcRef.current.close();
@@ -75,9 +90,9 @@ export default function VideoDisplay({
     iceCandidateQueue.current = [];
 
     pcRef.current = new RTCPeerConnection({
-      iceServers: [],  // Empty for localhost - use host candidates only
+      iceServers: [], // Empty for localhost - use host candidates only
       iceTransportPolicy: "all",
-      iceCandidatePoolSize: 10
+      iceCandidatePoolSize: 10,
     });
 
     console.log("🔗 Creating new RTCPeerConnection (localhost mode)");
@@ -94,14 +109,14 @@ export default function VideoDisplay({
       audioContextRef.current = audioContext;
       const audioSource = audioContext.createMediaStreamSource(stream);
       const analyser = audioContext.createAnalyser();
-      analyser.fftSize = 512;  // Increased for better frequency resolution
-      analyser.smoothingTimeConstant = 0.8;  // Smooth out rapid changes
+      analyser.fftSize = 512; // Increased for better frequency resolution
+      analyser.smoothingTimeConstant = 0.8; // Smooth out rapid changes
       audioSource.connect(analyser);
-      
+
       const dataArray = new Uint8Array(analyser.frequencyBinCount);
       const checkAudioLevel = () => {
-        if (audioContextRef.current?.state === 'closed') return;
-        
+        if (audioContextRef.current?.state === "closed") return;
+
         analyser.getByteFrequencyData(dataArray);
         const average = dataArray.reduce((a, b) => a + b) / dataArray.length;
         setAudioLevel(Math.round(average));
@@ -124,11 +139,11 @@ export default function VideoDisplay({
       }
       if (remoteStream.getAudioTracks().length > 0 && remoteAudioRef.current) {
         remoteAudioRef.current.srcObject = remoteStream;
-        remoteAudioRef.current.play().catch(err => {
+        remoteAudioRef.current.play().catch((err) => {
           console.warn("⚠️ Remote audio autoplay prevented:", err);
         });
         console.log("🔊 Remote audio playing");
-        
+
         // Monitor AI audio with better tracking
         const audioTrack = remoteStream.getAudioTracks()[0];
         audioTrack.onended = () => {
@@ -143,9 +158,9 @@ export default function VideoDisplay({
           console.log("🔊 AI audio unmuted");
           setIsAISpeaking(true);
         };
-        
+
         // Check if track is actually active
-        if (audioTrack.enabled && audioTrack.readyState === 'live') {
+        if (audioTrack.enabled && audioTrack.readyState === "live") {
           setIsAISpeaking(true);
         }
       }
@@ -157,14 +172,17 @@ export default function VideoDisplay({
     };
 
     pcRef.current.oniceconnectionstatechange = () => {
-      console.log("🧊 ICE connection state:", pcRef.current?.iceConnectionState);
+      console.log(
+        "🧊 ICE connection state:",
+        pcRef.current?.iceConnectionState,
+      );
     };
 
     // ICE candidates
     pcRef.current.onicecandidate = (e) => {
       if (e.candidate) {
         socket.send(
-          JSON.stringify({ type: "candidate", candidate: e.candidate })
+          JSON.stringify({ type: "candidate", candidate: e.candidate }),
         );
         console.log("🧊 Sent ICE candidate");
       }
@@ -192,7 +210,7 @@ export default function VideoDisplay({
     // Setup WebSocket for emotion transmission
     const setupEmotionWebSocket = () => {
       if (!isMounted) return;
-      
+
       try {
         const WS_URL = `ws://127.0.0.1:8000/ws/emotion/`;
         const socket = new WebSocket(WS_URL);
@@ -203,6 +221,16 @@ export default function VideoDisplay({
             return;
           }
           console.log("✅ Emotion WebSocket Connected");
+
+          // Start heartbeat
+          if (emotionHeartbeatRef.current) {
+            clearInterval(emotionHeartbeatRef.current);
+          }
+          emotionHeartbeatRef.current = setInterval(() => {
+            if (socket.readyState === WebSocket.OPEN) {
+              socket.send(JSON.stringify({ type: "ping" }));
+            }
+          }, 15000); // Ping every 15 seconds
         };
 
         socket.onerror = (err) => {
@@ -212,6 +240,13 @@ export default function VideoDisplay({
         socket.onclose = () => {
           console.log("❌ Emotion WebSocket Disconnected");
           emotionWsRef.current = null;
+
+          // Clear heartbeat
+          if (emotionHeartbeatRef.current) {
+            clearInterval(emotionHeartbeatRef.current);
+            emotionHeartbeatRef.current = null;
+          }
+
           if (isMounted) {
             setTimeout(() => setupEmotionWebSocket(), 3000);
           }
@@ -226,7 +261,7 @@ export default function VideoDisplay({
     // Setup WebSocket for WebRTC signalling
     const setupSignallingWebSocket = (stream: MediaStream) => {
       if (!isMounted) return;
-      
+
       try {
         const WS_URL = `ws://127.0.0.1:8000/ws/signalling/`;
         const socket = new WebSocket(WS_URL);
@@ -237,13 +272,24 @@ export default function VideoDisplay({
             return;
           }
           console.log("✅ Signalling WebSocket Connected");
+
+          // Start heartbeat
+          if (signallingHeartbeatRef.current) {
+            clearInterval(signallingHeartbeatRef.current);
+          }
+          signallingHeartbeatRef.current = setInterval(() => {
+            if (socket.readyState === WebSocket.OPEN) {
+              socket.send(JSON.stringify({ type: "ping" }));
+            }
+          }, 15000); // Ping every 15 seconds
+
           // Initialize WebRTC after signalling socket is ready
           await setupPeerConnection(stream, socket);
         };
 
         socket.onmessage = async (evt) => {
           const msg = JSON.parse(evt.data);
-          
+
           try {
             if (msg.type === "offer") {
               // Received offer from remote peer
@@ -251,41 +297,47 @@ export default function VideoDisplay({
                 console.warn("⚠️ Ignoring offer, not in stable state");
                 return;
               }
-              
-              await pcRef.current!.setRemoteDescription(new RTCSessionDescription(msg.offer));
+
+              await pcRef.current!.setRemoteDescription(
+                new RTCSessionDescription(msg.offer),
+              );
               const answer = await pcRef.current!.createAnswer();
               await pcRef.current!.setLocalDescription(answer);
               socket.send(JSON.stringify({ type: "answer", answer }));
               console.log("📤 Sent answer to remote peer");
-              
+
               // Process queued ICE candidates after setting remote description
               await processQueuedCandidates();
-              
             } else if (msg.type === "answer") {
               // Received answer from remote peer
               if (pcRef.current?.signalingState !== "have-local-offer") {
-                console.warn("⚠️ Ignoring answer, not in have-local-offer state");
+                console.warn(
+                  "⚠️ Ignoring answer, not in have-local-offer state",
+                );
                 return;
               }
-              
-              await pcRef.current!.setRemoteDescription(new RTCSessionDescription(msg.answer));
+
+              await pcRef.current!.setRemoteDescription(
+                new RTCSessionDescription(msg.answer),
+              );
               console.log("✅ Remote answer set successfully");
-              
+
               // Process queued ICE candidates after setting remote description
               await processQueuedCandidates();
-              
             } else if (msg.type === "candidate") {
               // Received ICE candidate
               if (msg.candidate && pcRef.current) {
                 const candidate = new RTCIceCandidate(msg.candidate);
-                
+
                 // Only add candidate if remote description is set, otherwise queue it
                 if (pcRef.current.remoteDescription) {
                   await pcRef.current.addIceCandidate(candidate);
                   console.log("🧊 Added ICE candidate");
                 } else {
                   iceCandidateQueue.current.push(candidate);
-                  console.log("📋 Queued ICE candidate (waiting for remote description)");
+                  console.log(
+                    "📋 Queued ICE candidate (waiting for remote description)",
+                  );
                 }
               }
             } else if (msg.type === "processing_start") {
@@ -302,32 +354,44 @@ export default function VideoDisplay({
               if (msg.sentiment && !msg.sentiment.error) {
                 setSentiment({
                   emotion: msg.sentiment.emotion,
-                  confidence: msg.sentiment.confidence
+                  confidence: msg.sentiment.confidence,
                 });
               }
-              
+
               // Handle AI response with text-to-speech
               if (msg.ai_response) {
                 setAiResponse(msg.ai_response);
                 setIsAISpeaking(true);
-                
+
                 // Use browser's Web Speech API for text-to-speech
                 const utterance = new SpeechSynthesisUtterance(msg.ai_response);
                 utterance.rate = 0.9; // Slightly slower for clarity
                 utterance.pitch = 1.0;
                 utterance.volume = 1.0;
-                
+
                 utterance.onend = () => {
                   setIsAISpeaking(false);
                 };
-                
+
                 utterance.onerror = (error) => {
                   console.error("❌ Text-to-speech error:", error);
                   setIsAISpeaking(false);
                 };
-                
+
                 window.speechSynthesis.speak(utterance);
               }
+            } else if (msg.type === "voice_emotion") {
+              // Received voice emotion analysis from backend
+              console.log(
+                "🎤 Voice emotion detected:",
+                msg.emotion,
+                `(${(msg.confidence * 100).toFixed(1)}%)`,
+              );
+              setVoiceEmotion({
+                emotion: msg.emotion,
+                confidence: msg.confidence,
+                features: msg.features,
+              });
             } else if (msg.type === "error") {
               // Handle error messages
               console.error("❌ Backend error:", msg.message);
@@ -345,6 +409,13 @@ export default function VideoDisplay({
         socket.onclose = () => {
           console.log("❌ Signalling WebSocket Disconnected");
           signallingWsRef.current = null;
+
+          // Clear heartbeat
+          if (signallingHeartbeatRef.current) {
+            clearInterval(signallingHeartbeatRef.current);
+            signallingHeartbeatRef.current = null;
+          }
+
           if (isMounted) {
             setTimeout(() => setupSignallingWebSocket(stream), 3000);
           }
@@ -367,12 +438,12 @@ export default function VideoDisplay({
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { width: { ideal: 640 }, height: { ideal: 480 } },
           audio: {
-            echoCancellation: { ideal: true },  // Remove echo feedback
-            noiseSuppression: { ideal: true },   // Remove background noise
-            autoGainControl: { ideal: true },    // Normalize volume
-            sampleRate: { ideal: 48000 },        // High quality sample rate
-            channelCount: { ideal: 1 },          // Mono for better voice clarity
-            sampleSize: { ideal: 16 }            // 16-bit audio quality
+            echoCancellation: { ideal: true }, // Remove echo feedback
+            noiseSuppression: { ideal: true }, // Remove background noise
+            autoGainControl: { ideal: true }, // Normalize volume
+            sampleRate: { ideal: 48000 }, // High quality sample rate
+            channelCount: { ideal: 1 }, // Mono for better voice clarity
+            sampleSize: { ideal: 16 }, // 16-bit audio quality
           },
         });
         console.log("✅ Media stream obtained with enhanced audio constraints");
@@ -380,7 +451,7 @@ export default function VideoDisplay({
         // 💡 CRITICAL: Check if component is still mounted after async operation
         if (!isMounted) {
           console.log("⚠️ Stream resolved after unmount, stopping immediately");
-          stream.getTracks().forEach(track => track.stop());
+          stream.getTracks().forEach((track) => track.stop());
           return;
         }
 
@@ -394,11 +465,11 @@ export default function VideoDisplay({
               "✅ Camera ready with dimensions:",
               videoRef.current?.videoWidth,
               "x",
-              videoRef.current?.videoHeight
+              videoRef.current?.videoHeight,
             );
             videoRef.current?.removeEventListener(
               "loadedmetadata",
-              onLoadedMetadata
+              onLoadedMetadata,
             );
           };
 
@@ -433,7 +504,7 @@ export default function VideoDisplay({
             const detections = await faceapi
               .detectAllFaces(
                 videoRef.current,
-                new faceapi.TinyFaceDetectorOptions()
+                new faceapi.TinyFaceDetectorOptions(),
               )
               .withFaceExpressions();
 
@@ -446,7 +517,7 @@ export default function VideoDisplay({
               faceapi.matchDimensions(canvasRef.current, displaySize);
               const resizedDetections = faceapi.resizeResults(
                 detections,
-                displaySize
+                displaySize,
               );
 
               const ctx = canvasRef.current.getContext("2d");
@@ -454,11 +525,11 @@ export default function VideoDisplay({
                 ctx.clearRect(0, 0, displaySize.width, displaySize.height);
                 faceapi.draw.drawDetections(
                   canvasRef.current,
-                  resizedDetections
+                  resizedDetections,
                 );
                 faceapi.draw.drawFaceExpressions(
                   canvasRef.current,
-                  resizedDetections
+                  resizedDetections,
                 );
               }
             }
@@ -467,14 +538,17 @@ export default function VideoDisplay({
             if (detections.length > 0) {
               const expressions = detections[0].expressions;
               const dominantEmotion = Object.entries(expressions).reduce(
-                (prev, current) => ((prev[1] as number) > (current[1] as number) ? prev : current)
+                (prev, current) =>
+                  (prev[1] as number) > (current[1] as number) ? prev : current,
               );
               setUserEmotion(dominantEmotion[0]);
-              setUserEmotionConfidence(Math.round((dominantEmotion[1] as number) * 100));
+              setUserEmotionConfidence(
+                Math.round((dominantEmotion[1] as number) * 100),
+              );
               console.log(
                 `😊 Detected: ${dominantEmotion[0]} (${Math.round(
-                  (dominantEmotion[1] as number) * 100
-                )}%)`
+                  (dominantEmotion[1] as number) * 100,
+                )}%)`,
               );
 
               // Send emotion to backend via WebSocket
@@ -485,9 +559,11 @@ export default function VideoDisplay({
                 emotionWsRef.current.send(
                   JSON.stringify({
                     emotion: dominantEmotion[0],
-                    confidence: Math.round((dominantEmotion[1] as number) * 100),
+                    confidence: Math.round(
+                      (dominantEmotion[1] as number) * 100,
+                    ),
                     timestamp: new Date().toISOString(),
-                  })
+                  }),
                 );
               }
             }
@@ -511,19 +587,22 @@ export default function VideoDisplay({
       // 🧹 Cleanup - mark component as unmounted
       console.log("🧹 VideoDisplay cleanup running...");
       isMounted = false;
-      
+
       // Stop animation frames
       if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
       }
-      
+
       // Close audio context
-      if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
-        audioContextRef.current.close().catch(err => {
+      if (
+        audioContextRef.current &&
+        audioContextRef.current.state !== "closed"
+      ) {
+        audioContextRef.current.close().catch((err) => {
           console.warn("⚠️ Error closing audio context:", err);
         });
       }
-      
+
       // Stop all media tracks
       if (mediaStreamRef.current) {
         mediaStreamRef.current.getTracks().forEach((track) => {
@@ -531,7 +610,7 @@ export default function VideoDisplay({
           console.log(`🛑 Stopped ${track.kind} track`);
         });
       }
-      
+
       // Close WebSockets
       if (emotionWsRef.current) {
         emotionWsRef.current.close();
@@ -539,7 +618,15 @@ export default function VideoDisplay({
       if (signallingWsRef.current) {
         signallingWsRef.current.close();
       }
-      
+
+      // Clear heartbeat intervals
+      if (emotionHeartbeatRef.current) {
+        clearInterval(emotionHeartbeatRef.current);
+      }
+      if (signallingHeartbeatRef.current) {
+        clearInterval(signallingHeartbeatRef.current);
+      }
+
       // Close peer connection
       if (pcRef.current) {
         pcRef.current.close();
@@ -658,16 +745,24 @@ export default function VideoDisplay({
         <div className="flex-1 flex flex-col gap-4 min-h-0 overflow-hidden">
           {/* AI Avatar Display */}
           <div className="flex-1 flex flex-col items-center rounded-2xl shadow-2xl bg-gradient-to-br from-white/60 to-sage-50/40 backdrop-blur-sm border-2 border-sage-300 hover:border-sage-400 transition-all p-8 overflow-y-auto relative">
-            
             {/* Hidden remote video/audio elements */}
-            <video ref={remoteVideoRef} autoPlay playsInline className="hidden" />
+            <video
+              ref={remoteVideoRef}
+              autoPlay
+              playsInline
+              className="hidden"
+            />
             <audio ref={remoteAudioRef} autoPlay />
-            
-            <div className={`relative w-56 h-56 mb-8 rounded-full overflow-hidden border-4 ${
-              isAISpeaking ? 'border-green-500 animate-pulse' : 'border-sage-400'
-            } shadow-2xl hover:scale-105 transition-transform flex-shrink-0 ring-4 ring-sage-100`}>
-              <img 
-                src={avatar.image} 
+
+            <div
+              className={`relative w-56 h-56 mb-8 rounded-full overflow-hidden border-4 ${
+                isAISpeaking
+                  ? "border-green-500 animate-pulse"
+                  : "border-sage-400"
+              } shadow-2xl hover:scale-105 transition-transform flex-shrink-0 ring-4 ring-sage-100`}
+            >
+              <img
+                src={avatar.image}
                 alt={avatar.name}
                 className="w-full h-full object-cover"
               />
@@ -696,13 +791,25 @@ export default function VideoDisplay({
                 </p>
                 <p>
                   • Audio streaming:{" "}
-                  <span className={audioLevel > 10 ? "text-green-600 font-semibold" : "text-neutral-400"}>
+                  <span
+                    className={
+                      audioLevel > 10
+                        ? "text-green-600 font-semibold"
+                        : "text-neutral-400"
+                    }
+                  >
                     {audioLevel > 10 ? "⚡ Transmitting" : "Silent"}
                   </span>
                 </p>
                 <p>
                   • Processing:{" "}
-                  <span className={isProcessing ? "text-yellow-600 animate-pulse font-semibold" : "text-green-600 font-semibold"}>
+                  <span
+                    className={
+                      isProcessing
+                        ? "text-yellow-600 animate-pulse font-semibold"
+                        : "text-green-600 font-semibold"
+                    }
+                  >
                     {isProcessing ? "⚡ Analyzing..." : "✓ Ready"}
                   </span>
                 </p>
@@ -712,7 +819,9 @@ export default function VideoDisplay({
                 </p>
                 <p>
                   • Conversation mode:{" "}
-                  <span className="text-primary-600 font-bold">Real-Time ⚡</span>
+                  <span className="text-primary-600 font-bold">
+                    Real-Time ⚡
+                  </span>
                 </p>
               </div>
             </div>
@@ -720,7 +829,7 @@ export default function VideoDisplay({
             {/* Expression History */}
             <div className="mt-8 p-5 bg-gradient-to-r from-primary-50 to-sage-50 rounded-xl w-full border border-primary-200 shadow-lg flex-shrink-0">
               <p className="text-xs text-neutral-600 font-semibold mb-3 uppercase tracking-widest">
-                📊 Current Expression
+                📊 Current Facial Expression
               </p>
               <p className="text-lg font-bold text-primary-700 mb-1">
                 {userEmotion.toUpperCase()}
@@ -736,20 +845,102 @@ export default function VideoDisplay({
               </p>
             </div>
 
+            {/* Voice Emotion Detection Display */}
+            {voiceEmotion && (
+              <div className="mt-4 p-5 bg-gradient-to-r from-blue-50 to-purple-50 rounded-xl w-full border border-blue-200 shadow-lg flex-shrink-0">
+                <p className="text-xs text-neutral-600 font-semibold mb-3 uppercase tracking-widest">
+                  🎤 Voice Tone Analysis
+                </p>
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`text-xl font-bold capitalize ${
+                      ["happy"].includes(voiceEmotion.emotion)
+                        ? "text-green-600"
+                        : ["angry", "fear"].includes(voiceEmotion.emotion)
+                          ? "text-red-600"
+                          : ["sad"].includes(voiceEmotion.emotion)
+                            ? "text-blue-600"
+                            : ["surprise"].includes(voiceEmotion.emotion)
+                              ? "text-purple-600"
+                              : "text-gray-600"
+                    }`}
+                  >
+                    {voiceEmotion.emotion === "happy"
+                      ? "😊"
+                      : voiceEmotion.emotion === "angry"
+                        ? "😡"
+                        : voiceEmotion.emotion === "sad"
+                          ? "😢"
+                          : voiceEmotion.emotion === "fear"
+                            ? "😨"
+                            : voiceEmotion.emotion === "surprise"
+                              ? "😲"
+                              : "😐"}{" "}
+                    {voiceEmotion.emotion}
+                  </span>
+                  <div className="flex-1">
+                    <div className="flex justify-between text-xs text-neutral-500 mb-1">
+                      <span>Voice Confidence</span>
+                      <span>{(voiceEmotion.confidence * 100).toFixed(0)}%</span>
+                    </div>
+                    <div className="w-full bg-neutral-200 rounded-full h-2 overflow-hidden">
+                      <div
+                        className={`h-full transition-all duration-300 ${
+                          ["happy"].includes(voiceEmotion.emotion)
+                            ? "bg-green-500"
+                            : ["angry", "fear"].includes(voiceEmotion.emotion)
+                              ? "bg-red-500"
+                              : ["sad"].includes(voiceEmotion.emotion)
+                                ? "bg-blue-500"
+                                : ["surprise"].includes(voiceEmotion.emotion)
+                                  ? "bg-purple-500"
+                                  : "bg-gray-500"
+                        }`}
+                        style={{ width: `${voiceEmotion.confidence * 100}%` }}
+                      />
+                    </div>
+                    {voiceEmotion.features && (
+                      <div className="mt-2 text-xs text-neutral-500 space-y-1">
+                        <div className="flex justify-between">
+                          <span>Pitch:</span>
+                          <span>
+                            {voiceEmotion.features.pitch_mean.toFixed(0)} Hz
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Energy:</span>
+                          <span>
+                            {(voiceEmotion.features.energy_mean * 100).toFixed(
+                              1,
+                            )}
+                            %
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Live Transcript Display */}
-            {transcript && (
+            {(transcript || aiResponse || sentiment) && (
               <div className="mt-8 p-5 bg-gradient-to-br from-green-900/40 to-black/60 rounded-xl w-full border-2 border-green-400/50 backdrop-blur-sm shadow-lg flex-shrink-0">
-                <p className="text-xs text-green-300 font-semibold mb-3 uppercase tracking-widest flex items-center gap-2">
-                  ⚡ Real-Time Transcript
-                </p>
-                <p className="text-xl font-bold text-white leading-relaxed">
-                  &ldquo;{transcript}&rdquo;
-                </p>
-                <p className="text-xs text-green-300 mt-2 flex items-center gap-2">
-                  <span className="inline-block w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
-                  Streaming live from your audio
-                </p>
-                
+                {transcript && (
+                  <>
+                    <p className="text-xs text-green-300 font-semibold mb-3 uppercase tracking-widest flex items-center gap-2">
+                      ⚡ Real-Time Transcript
+                    </p>
+                    <p className="text-xl font-bold text-white leading-relaxed">
+                      &ldquo;{transcript}&rdquo;
+                    </p>
+                    <p className="text-xs text-green-300 mt-2 flex items-center gap-2">
+                      <span className="inline-block w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
+                      Streaming live from your audio
+                    </p>
+                  </>
+                )}
+
                 {/* Sentiment Analysis Display */}
                 {sentiment && (
                   <div className="mt-4 p-3 bg-black/30 rounded-lg border border-green-400/30">
@@ -757,19 +948,63 @@ export default function VideoDisplay({
                       🎭 Sentiment Analysis (RoBERTa Model)
                     </p>
                     <div className="flex items-center gap-3">
-                      <span className={`text-2xl font-bold capitalize ${
-                        ['joy', 'amusement', 'excitement', 'gratitude', 'love', 'optimism', 'approval', 'admiration', 'caring', 'pride', 'relief'].includes(sentiment.emotion) ? 'text-green-400' :
-                        ['anger', 'annoyance', 'disappointment', 'disapproval', 'disgust', 'embarrassment', 'fear', 'grief', 'nervousness', 'remorse', 'sadness'].includes(sentiment.emotion) ? 'text-red-400' :
-                        'text-yellow-400'
-                      }`}>
-                        {['joy', 'amusement', 'excitement'].includes(sentiment.emotion) ? '😄' :
-                         ['anger', 'annoyance'].includes(sentiment.emotion) ? '😠' :
-                         ['sadness', 'grief', 'disappointment'].includes(sentiment.emotion) ? '😞' :
-                         ['fear', 'nervousness'].includes(sentiment.emotion) ? '😰' :
-                         ['love', 'caring'].includes(sentiment.emotion) ? '🥰' :
-                         ['surprise'].includes(sentiment.emotion) ? '😲' :
-                         ['confusion', 'curiosity'].includes(sentiment.emotion) ? '🤔' : '😐'}
-                        {' '}{sentiment.emotion}
+                      <span
+                        className={`text-2xl font-bold capitalize ${
+                          [
+                            "joy",
+                            "amusement",
+                            "excitement",
+                            "gratitude",
+                            "love",
+                            "optimism",
+                            "approval",
+                            "admiration",
+                            "caring",
+                            "pride",
+                            "relief",
+                          ].includes(sentiment.emotion)
+                            ? "text-green-400"
+                            : [
+                                  "anger",
+                                  "annoyance",
+                                  "disappointment",
+                                  "disapproval",
+                                  "disgust",
+                                  "embarrassment",
+                                  "fear",
+                                  "grief",
+                                  "nervousness",
+                                  "remorse",
+                                  "sadness",
+                                ].includes(sentiment.emotion)
+                              ? "text-red-400"
+                              : "text-yellow-400"
+                        }`}
+                      >
+                        {["joy", "amusement", "excitement"].includes(
+                          sentiment.emotion,
+                        )
+                          ? "😄"
+                          : ["anger", "annoyance"].includes(sentiment.emotion)
+                            ? "😠"
+                            : ["sadness", "grief", "disappointment"].includes(
+                                  sentiment.emotion,
+                                )
+                              ? "😞"
+                              : ["fear", "nervousness"].includes(
+                                    sentiment.emotion,
+                                  )
+                                ? "😰"
+                                : ["love", "caring"].includes(sentiment.emotion)
+                                  ? "🥰"
+                                  : ["surprise"].includes(sentiment.emotion)
+                                    ? "😲"
+                                    : ["confusion", "curiosity"].includes(
+                                          sentiment.emotion,
+                                        )
+                                      ? "🤔"
+                                      : "😐"}{" "}
+                        {sentiment.emotion}
                       </span>
                       <div className="flex-1">
                         <div className="flex justify-between text-xs text-green-300 mb-1">
@@ -779,9 +1014,35 @@ export default function VideoDisplay({
                         <div className="w-full bg-black/40 rounded-full h-2 overflow-hidden">
                           <div
                             className={`h-full transition-all duration-300 ${
-                              ['joy', 'amusement', 'excitement', 'gratitude', 'love', 'optimism', 'approval', 'admiration', 'caring', 'pride', 'relief'].includes(sentiment.emotion) ? 'bg-green-400' :
-                              ['anger', 'annoyance', 'disappointment', 'disapproval', 'disgust', 'embarrassment', 'fear', 'grief', 'nervousness', 'remorse', 'sadness'].includes(sentiment.emotion) ? 'bg-red-400' :
-                              'bg-yellow-400'
+                              [
+                                "joy",
+                                "amusement",
+                                "excitement",
+                                "gratitude",
+                                "love",
+                                "optimism",
+                                "approval",
+                                "admiration",
+                                "caring",
+                                "pride",
+                                "relief",
+                              ].includes(sentiment.emotion)
+                                ? "bg-green-400"
+                                : [
+                                      "anger",
+                                      "annoyance",
+                                      "disappointment",
+                                      "disapproval",
+                                      "disgust",
+                                      "embarrassment",
+                                      "fear",
+                                      "grief",
+                                      "nervousness",
+                                      "remorse",
+                                      "sadness",
+                                    ].includes(sentiment.emotion)
+                                  ? "bg-red-400"
+                                  : "bg-yellow-400"
                             }`}
                             style={{ width: `${sentiment.confidence}%` }}
                           />
@@ -790,7 +1051,7 @@ export default function VideoDisplay({
                     </div>
                   </div>
                 )}
-                
+
                 {/* AI Response Display */}
                 {aiResponse && (
                   <div className="mt-4 p-4 bg-gradient-to-br from-blue-900/40 to-purple-900/40 rounded-lg border border-blue-400/30">
@@ -799,8 +1060,14 @@ export default function VideoDisplay({
                       {isAISpeaking && (
                         <span className="flex gap-1">
                           <span className="w-1 h-3 bg-blue-400 rounded-full animate-pulse"></span>
-                          <span className="w-1 h-3 bg-blue-400 rounded-full animate-pulse" style={{animationDelay: '0.2s'}}></span>
-                          <span className="w-1 h-3 bg-blue-400 rounded-full animate-pulse" style={{animationDelay: '0.4s'}}></span>
+                          <span
+                            className="w-1 h-3 bg-blue-400 rounded-full animate-pulse"
+                            style={{ animationDelay: "0.2s" }}
+                          ></span>
+                          <span
+                            className="w-1 h-3 bg-blue-400 rounded-full animate-pulse"
+                            style={{ animationDelay: "0.4s" }}
+                          ></span>
                         </span>
                       )}
                     </p>

@@ -1,4 +1,4 @@
-// File: D:\Work\fyp\Frontend\app\sign-up\[[...sign-in]]\page.tsx
+// File: C:\Users\taimo\Desktop\Desktop_Work\FYP\Implementation\Fyp\Ai_Mirror\Frontend\app\sign-up\[[...sign-in]]\page.tsx
 import * as entry from '../../../../../../app/sign-up/[[...sign-in]]/page.js'
 import type { ResolvingMetadata, ResolvingViewport } from 'next/dist/lib/metadata/types/metadata-interface.js'
 

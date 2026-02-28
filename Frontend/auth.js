@@ -29,9 +29,9 @@ export const authOptions = {
           const tempPool = new Pool({
             user: 'postgres',
             host: 'localhost',
-            database: 'ai_mirror',
-            password: 'kizilelma',
-            port: 5432,
+            database: 'AiMirror_Db',
+            password: '38742118',
+            port: 5433,
           });
 
           // 🔎 user ko Postgres se find karo (NEW TABLE: auth_users)
@@ -50,7 +50,7 @@ export const authOptions = {
           // ✅ password verify
           const isValid = await bcrypt.compare(password, user.password);
           await tempPool.end();
-          
+
           if (!isValid) return null;
 
           return {
@@ -80,17 +80,17 @@ export const authOptions = {
         // Check if Google user exists in database
         try {
           console.log("Checking Google user in database:", user.email);
-          
+
           // Create a direct connection for this callback to avoid env issues
           const { Pool } = require('pg');
           const tempPool = new Pool({
             user: 'postgres',
             host: 'localhost',
-            database: 'ai_mirror', 
-            password: 'kizilelma',
-            port: 5432,
+            database: 'AiMirror_Db',
+            password: '38742118',
+            port: 5433,
           });
-          
+
           const result = await tempPool.query(
             "SELECT * FROM auth_users WHERE email = $1",
             [user.email]
@@ -107,7 +107,7 @@ export const authOptions = {
           } else {
             console.log("Google user already exists:", user.email);
           }
-          
+
           await tempPool.end();
         } catch (error) {
           console.error("Database error during Google sign-in:", error);
@@ -126,12 +126,12 @@ export const authOptions = {
         token.email = user.email;
         token.name = user.name;
       }
-      
+
       // For Google OAuth, ensure email is available
       if (account?.provider === "google" && profile?.email) {
         token.email = profile.email;
       }
-      
+
       // Fetch onboarding status from database
       if (token.email && !token.onboardingComplete) {
         try {
@@ -139,39 +139,39 @@ export const authOptions = {
           const tempPool = new Pool({
             user: 'postgres',
             host: 'localhost',
-            database: 'ai_mirror',
-            password: 'kizilelma',
-            port: 5432,
+            database: 'AiMirror_Db',
+            password: '38742118',
+            port: 5433,
           });
-          
+
           const result = await tempPool.query(
             "SELECT onboarding_completed FROM auth_users WHERE email = $1",
             [token.email]
           );
-          
+
           if (result.rows.length > 0) {
             token.onboardingComplete = result.rows[0].onboarding_completed;
           }
-          
+
           await tempPool.end();
         } catch (error) {
           console.error("Error fetching onboarding status:", error);
         }
       }
-      
+
       console.log("JWT callback - token:", { email: token.email, onboardingComplete: token.onboardingComplete });
       return token;
     },
     async redirect({ url, baseUrl }) {
       console.log("Redirect callback - URL:", url, "baseUrl:", baseUrl);
-      
+
       // After sign-in, always go to onboarding first
       // The onboarding page will handle redirecting to dashboard if already complete
       if (url === baseUrl || url === baseUrl + "/") {
         console.log("🎯 Post-login: Redirecting to onboarding");
         return baseUrl + "/onboarding";
       }
-      
+
       // Default redirect behavior
       if (url.startsWith("/")) return baseUrl + url;
       if (url.startsWith(baseUrl)) return url;

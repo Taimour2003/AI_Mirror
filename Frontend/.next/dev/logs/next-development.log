@@ -1,176 +1,423 @@
-[00:00:02.125] Server  LOG      ✓ Ready in 1796ms
-[00:00:07.204] Server  LOG      ○ Compiling /voice-call ...
-[00:00:16.258] Server  LOG     Redirect callback - URL: "http://localhost:3000/dashboard" "baseUrl:" "http://localhost:3000"
-[00:00:16.262] Server  LOG     Redirect callback - URL: "http://localhost:3000/dashboard" "baseUrl:" "http://localhost:3000"
-[00:00:16.271] Server  LOG     JWT callback - token: {}
-[00:00:16.535] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
-[00:00:16.588] Server  LOG     Redirect callback - URL: "http://localhost:3000/dashboard" "baseUrl:" "http://localhost:3000"
-[00:00:16.590] Server  LOG     JWT callback - token: {}
-[00:00:21.438] Browser LOG     🎤 Audio stream started successfully. {}
-[00:00:21.438] Browser LOG     🔗 Setting up voice call with AI processing
-[00:00:22.015] Browser ERROR   ❌ Voice Call WebSocket error: {"isTrusted":true}
-[00:00:22.015] Browser LOG     🔌 Voice Call WebSocket closed
-[00:01:36.800] Browser LOG     🎤 Audio stream started successfully. {}
-[00:01:36.800] Browser LOG     🔗 Creating RTCPeerConnection for voice call
-[00:01:36.800] Browser LOG     ➕ Added audio track
-[00:01:36.800] Browser LOG     ✅ Signalling WebSocket opened
-[00:01:36.800] Browser LOG     📤 Sent offer
-[00:01:36.800] Browser LOG     🧊 ICE Candidate: host
-[00:01:36.800] Browser LOG     🧊 ICE Candidate: host
-[00:01:36.800] Browser LOG     🧊 ICE Candidate: host
-[00:01:36.800] Browser LOG     📥 Received answer
-[00:01:36.800] Browser LOG     🔄 Connection state: connecting
-[00:01:36.800] Browser LOG     🔄 Connection state: connected
-[00:01:38.050] Server  LOG     Redirect callback - URL: "http://localhost:3000/dashboard" "baseUrl:" "http://localhost:3000"
-[00:01:38.065] Server  LOG     JWT callback - token: {}
-[00:01:41.508] Browser LOG     ⚡ Processing audio in real-time...
-[00:01:45.719] Browser LOG     ⚡ Processing audio in real-time...
-[00:01:55.918] Browser LOG     📝 Real-time transcript received: hello how r u
-[00:01:55.918] Browser LOG     🎭 Sentiment: {"class_id":27,"confidence":97.34,"emotion":"neutral"}
-[00:01:58.078] Browser LOG     ⚡ Processing audio in real-time...
-[00:02:01.804] Browser LOG     ⚡ Processing audio in real-time...
-[00:02:05.796] Browser LOG     ⚡ Processing audio in real-time...
-[00:02:09.802] Browser LOG     ⚡ Processing audio in real-time...
-[00:02:13.798] Browser LOG     ⚡ Processing audio in real-time...
-[00:02:17.797] Browser LOG     ⚡ Processing audio in real-time...
-[00:02:21.802] Browser LOG     ⚡ Processing audio in real-time...
-[00:02:25.800] Browser LOG     ⚡ Processing audio in real-time...
-[00:02:29.789] Browser LOG     ⚡ Processing audio in real-time...
-[00:02:33.800] Browser LOG     ⚡ Processing audio in real-time...
-[00:02:37.790] Browser LOG     ⚡ Processing audio in real-time...
-[00:02:41.795] Browser LOG     ⚡ Processing audio in real-time...
-[00:02:45.799] Browser LOG     ⚡ Processing audio in real-time...
-[00:02:48.532] Server  LOG     Redirect callback - URL: "http://localhost:3000/dashboard" "baseUrl:" "http://localhost:3000"
-[00:02:48.540] Server  LOG     JWT callback - token: {}
-[00:02:49.286] Browser LOG     ⚡ Processing audio in real-time...
-[00:02:50.167] Browser LOG     🔌 Signalling WebSocket closed
-[00:02:57.903] Server  LOG      ○ Compiling /video-call ...
-[00:03:01.026] Browser LOG     🧹 VideoDisplay cleanup running...
-[00:03:01.268] Browser LOG     ✅ Face detection models loaded
-[00:03:01.268] Browser LOG     ✅ Face detection models loaded
-[00:03:02.271] Browser LOG     ✅ Media stream obtained with enhanced audio constraints
-[00:03:02.271] Browser LOG     ⚠️ Stream resolved after unmount, stopping immediately
-[00:03:02.271] Browser LOG     ✅ Media stream obtained with enhanced audio constraints
-[00:03:02.271] Browser LOG     ✅ Video playing
-[00:03:02.271] Browser LOG     ✅ Video metadata loaded
-[00:03:02.271] Browser LOG     ✅ Camera ready with dimensions: 640 x 480
-[00:03:02.271] Browser LOG     ✅ Video playing
-[00:03:02.271] Browser LOG     ✅ Emotion WebSocket Connected
-[00:03:02.271] Browser LOG     ✅ Signalling WebSocket Connected
-[00:03:02.271] Browser LOG     🔗 Creating new RTCPeerConnection (localhost mode)
-[00:03:02.271] Browser LOG     ➕ Added audio track
-[00:03:02.271] Browser LOG     ➕ Added video track
-[00:03:02.271] Browser LOG     ✅ Audio monitoring initialized
-[00:03:02.271] Browser LOG     📤 Sent offer to remote peer
-[00:03:02.271] Browser LOG     🧊 Sent ICE candidate
-[00:03:02.271] Browser LOG     🧊 Sent ICE candidate
-[00:03:02.271] Browser LOG     🧊 Sent ICE candidate
-[00:03:02.271] Browser LOG     🧊 Sent ICE candidate
-[00:03:02.271] Browser LOG     🧊 Sent ICE candidate
-[00:03:02.271] Browser LOG     🧊 Sent ICE candidate
-[00:03:02.271] Browser LOG     🧊 ICE connection state: checking
-[00:03:02.271] Browser LOG     ✅ Remote answer set successfully
-[00:03:02.271] Browser LOG     🔄 Connection state: connecting
-[00:03:02.271] Browser LOG     🧊 ICE connection state: connected
-[00:03:02.271] Browser LOG     🔄 Connection state: connected
-[00:03:03.653] Browser LOG     🧹 VideoDisplay cleanup running...
-[00:03:03.653] Browser LOG     🛑 Stopped audio track
-[00:03:03.653] Browser LOG     🛑 Stopped video track
-[00:03:03.653] Browser LOG     ❌ Emotion WebSocket Disconnected
-[00:03:03.653] Browser LOG     ❌ Signalling WebSocket Disconnected
-[00:03:03.767] Browser LOG     😊 Detected: neutral (53%)
-[00:05:51.494] Server  LOG     Redirect callback - URL: "http://localhost:3000/dashboard" "baseUrl:" "http://localhost:3000"
-[00:05:51.503] Server  LOG     JWT callback - token: {}
-[00:05:52.989] Server  LOG     Redirect callback - URL: "http://localhost:3000/dashboard" "baseUrl:" "http://localhost:3000"
-[00:05:53.050] Server  LOG     Redirect callback - URL: "/" "baseUrl:" "http://localhost:3000"
-[00:05:54.647] Server  WARN     ⚠ Fast Refresh had to perform a full reload. Read more: https://nextjs.org/docs/messages/fast-refresh-reload
-[00:05:55.143] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
-[00:05:55.330] Server  LOG     Redirect callback - URL: "http://localhost:3000/" "baseUrl:" "http://localhost:3000"
-[00:05:55.331] Server  LOG     🎯 Post-login: Redirecting to onboarding
-[00:06:30.120] Server  LOG     🗑️ Deleted 0 old OTPs for rafayfarooq890@gmail.com
-[00:06:30.120] Server  LOG     📧 Generated OTP 456366 for rafayfarooq890@gmail.com, expires at Thu Dec 11 2025 08:17:26 GMT+0500 (Pakistan Standard Time)
-[00:06:30.128] Server  LOG     ✅ OTP inserted into database: {}
-[00:06:53.086] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
-[00:06:53.131] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
-[00:06:53.178] Server  LOG     Redirect callback - URL: "/onboarding" "baseUrl:" "http://localhost:3000"
-[00:06:53.339] Server  LOG     JWT callback - token: {}
-[00:06:54.163] Server  WARN     ⚠ Fast Refresh had to perform a full reload. Read more: https://nextjs.org/docs/messages/fast-refresh-reload
-[00:06:54.635] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
-[00:06:54.750] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
-[00:06:55.411] Server  LOG     JWT callback - token: {}
-[00:06:57.616] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
-[00:06:57.679] Server  LOG     JWT callback - token: {}
-[00:07:05.536] Browser LOG     🚀 Completing onboarding...
-[00:07:06.195] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
-[00:07:06.243] Server  LOG     JWT callback - token: {}
-[00:07:06.295] Server  LOG     ✅ Onboarding completed for user: rafayfarooq890@gmail.com, name: Rafay Ch, avatar: omar
-[00:07:06.437] Browser LOG     ✅ Onboarding API call successful: {"success":true,"user":{"avatar":"omar","email":"rafayfarooq890@gmail.com","name":"Rafay Ch"}}
-[00:07:06.437] Browser LOG     💾 Saved to localStorage: {"avatar":"omar","userName":"Rafay Ch"}
-[00:07:06.437] Browser LOG     🎉 Redirecting to dashboard...
-[00:07:17.902] Browser LOG     🎤 Audio stream started successfully. {}
-[00:07:17.902] Browser LOG     🔗 Creating RTCPeerConnection for voice call
-[00:07:17.902] Browser LOG     ➕ Added audio track
-[00:07:17.902] Browser LOG     ✅ Signalling WebSocket opened
-[00:07:17.902] Browser LOG     📤 Sent offer
-[00:07:17.902] Browser LOG     🧊 ICE Candidate: host
-[00:07:17.902] Browser LOG     🧊 ICE Candidate: host
-[00:07:17.902] Browser LOG     🧊 ICE Candidate: host
-[00:07:17.902] Browser LOG     📥 Received answer
-[00:07:17.902] Browser LOG     🔄 Connection state: connecting
-[00:07:17.902] Browser LOG     🔄 Connection state: connected
-[00:07:18.616] Browser LOG     🔌 Signalling WebSocket closed
-[00:07:22.327] Browser LOG     🧹 VideoDisplay cleanup running...
-[00:07:22.519] Browser LOG     ✅ Face detection models loaded
-[00:07:22.519] Browser LOG     ✅ Face detection models loaded
-[00:07:23.443] Browser LOG     ✅ Media stream obtained with enhanced audio constraints
-[00:07:23.443] Browser LOG     ⚠️ Stream resolved after unmount, stopping immediately
-[00:07:23.443] Browser LOG     ✅ Media stream obtained with enhanced audio constraints
-[00:07:23.443] Browser LOG     ✅ Video playing
-[00:07:23.443] Browser LOG     ✅ Video metadata loaded
-[00:07:23.443] Browser LOG     ✅ Camera ready with dimensions: 640 x 480
-[00:07:23.443] Browser LOG     ✅ Video playing
-[00:07:23.443] Browser LOG     ✅ Emotion WebSocket Connected
-[00:07:23.443] Browser LOG     ✅ Signalling WebSocket Connected
-[00:07:23.443] Browser LOG     🔗 Creating new RTCPeerConnection (localhost mode)
-[00:07:23.443] Browser LOG     ➕ Added audio track
-[00:07:23.443] Browser LOG     ➕ Added video track
-[00:07:23.443] Browser LOG     ✅ Audio monitoring initialized
-[00:07:23.443] Browser LOG     📤 Sent offer to remote peer
-[00:07:23.443] Browser LOG     🧊 Sent ICE candidate
-[00:07:23.443] Browser LOG     🧊 Sent ICE candidate
-[00:07:23.443] Browser LOG     🧊 Sent ICE candidate
-[00:07:23.443] Browser LOG     🧊 Sent ICE candidate
-[00:07:23.443] Browser LOG     🧊 Sent ICE candidate
-[00:07:23.443] Browser LOG     🧊 Sent ICE candidate
-[00:07:23.443] Browser LOG     🧊 ICE connection state: checking
-[00:07:23.443] Browser LOG     ✅ Remote answer set successfully
-[00:07:23.443] Browser LOG     🧊 ICE connection state: connected
-[00:07:23.443] Browser LOG     🔄 Connection state: connecting
-[00:07:23.443] Browser LOG     🔄 Connection state: connected
-[00:07:24.729] Browser LOG     🧹 VideoDisplay cleanup running...
-[00:07:24.729] Browser LOG     🛑 Stopped audio track
-[00:07:24.729] Browser LOG     🛑 Stopped video track
-[00:07:24.729] Browser LOG     ❌ Emotion WebSocket Disconnected
-[00:07:24.729] Browser LOG     ❌ Signalling WebSocket Disconnected
-[00:07:24.845] Browser LOG     😊 Detected: neutral (53%)
-[00:07:53.626] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
-[00:07:53.685] Server  LOG     JWT callback - token: {}
-[00:08:01.461] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
-[00:08:01.463] Server  LOG     JWT callback - token: {}
-[00:08:05.547] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
-[00:08:05.550] Server  LOG     JWT callback - token: {}
-[00:08:28.751] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
-[00:08:28.788] Server  LOG     Redirect callback - URL: "/" "baseUrl:" "http://localhost:3000"
-[00:08:29.537] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
-[00:08:29.627] Server  LOG     Redirect callback - URL: "http://localhost:3000/" "baseUrl:" "http://localhost:3000"
-[00:08:29.629] Server  LOG     🎯 Post-login: Redirecting to onboarding
-[01:16:49.581] Server  LOG      ○ Compiling /sign-in/[[...sign-up]] ...
-[01:17:23.834] Server  LOG      ○ Compiling /api/auth/[...nextauth] ...
-[01:17:25.598] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
-[01:17:25.832] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
-[01:17:26.660] Server  LOG     Redirect callback - URL: "/dashboard" "baseUrl:" "http://localhost:3000"
-[01:17:27.425] Server  LOG     JWT callback - token: {}
-[01:17:32.397] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
-[01:17:32.686] Server  LOG     Redirect callback - URL: "http://localhost:3000/dashboard" "baseUrl:" "http://localhost:3000"
-[01:17:32.714] Server  LOG     JWT callback - token: {}
-[01:17:38.578] Server  LOG      ○ Compiling /chat ...
+[00:00:07.092] Server  LOG      ✓ Ready in 6s
+[00:00:19.553] Server  LOG      ○ Compiling / ...
+[00:00:31.226] Server  LOG      ○ Compiling /api/auth/[...nextauth] ...
+[00:00:39.649] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
+[00:00:40.399] Server  LOG     JWT callback - token: {}
+[00:00:40.770] Server  LOG      ○ Compiling /sign-up/[[...sign-in]] ...
+[00:01:05.169] Browser LOG     🎤 Audio stream started successfully. {}
+[00:01:05.170] Browser LOG     🔗 Creating RTCPeerConnection for voice call
+[00:01:05.170] Browser LOG     ➕ Added audio track
+[00:01:05.432] Browser LOG     ✅ Signalling WebSocket opened
+[00:01:05.432] Browser LOG     📤 Sent offer
+[00:01:05.432] Browser LOG     🧊 ICE Candidate: null
+[00:01:05.703] Browser LOG     📥 Received answer
+[00:01:05.703] Browser LOG     🔄 Connection state: connecting
+[00:01:05.703] Browser LOG     🔄 Connection state: connected
+[00:01:15.192] Browser LOG     🔄 Connection state: disconnected
+[00:01:35.661] Browser LOG     🔄 Connection state: failed
+[00:01:36.087] Browser LOG     ⚡ Processing audio in real-time...
+[00:01:36.087] Browser LOG     🎤 Voice emotion detected: fear (19.8%)
+[00:01:42.699] Browser LOG     📝 Real-time transcript received: hello are you listening me
+[00:01:42.699] Browser LOG     🎭 Sentiment: {"class_id":27,"confidence":88.66,"emotion":"neutral"}
+[00:01:42.699] Browser LOG     🤖 AI Response: Hello, I’m here and listening. How can I support you today? Let me know what’s on your mind.
+[00:02:07.058] Browser LOG     ⚡ Processing audio in real-time...
+[00:02:07.058] Browser LOG     🎤 Voice emotion detected: fear (18.3%)
+[00:02:11.439] Browser LOG     📝 Real-time transcript received: hello Arjun Singh
+[00:02:11.439] Browser LOG     🎭 Sentiment: {"class_id":27,"confidence":99.65,"emotion":"neutral"}
+[00:02:11.439] Browser LOG     🤖 AI Response: Hello! How can I assist you today? I’m here to listen and support you. 😊
+[00:06:49.039] Browser LOG     🔌 Signalling WebSocket closed
+[06:59:38.010] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
+[06:59:38.224] Server  LOG     JWT callback - token: {}
+[06:59:43.250] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
+[06:59:43.423] Server  LOG     JWT callback - token: {}
+[06:59:45.840] Browser LOG     🎤 Audio stream started successfully. {}
+[06:59:45.841] Browser LOG     🔗 Creating RTCPeerConnection for voice call
+[06:59:45.841] Browser LOG     ➕ Added audio track
+[06:59:45.841] Browser LOG     ✅ Signalling WebSocket opened
+[06:59:45.841] Browser LOG     📤 Sent offer
+[06:59:45.841] Browser LOG     🧊 ICE Candidate: null
+[06:59:45.841] Browser LOG     📥 Received answer
+[06:59:45.841] Browser LOG     🔄 Connection state: connecting
+[06:59:45.841] Browser LOG     🔄 Connection state: connected
+[06:59:54.595] Browser LOG     🔄 Connection state: disconnected
+[07:00:15.831] Browser LOG     🔄 Connection state: failed
+[07:00:20.878] Browser LOG     ⚡ Processing audio in real-time...
+[07:00:20.878] Browser LOG     🎤 Voice emotion detected: surprise (82.1%)
+[07:00:26.549] Browser LOG     📝 Real-time transcript received: hello I am missing me
+[07:00:26.549] Browser LOG     🎭 Sentiment: {"class_id":25,"confidence":39.52,"emotion":"sadness"}
+[07:00:26.549] Browser LOG     🤖 AI Response: It’s so hard to feel disconnected from yourself, and I’m truly sorry you’re carrying that weight. Please know you’re not alone in this—your feelings matter, and healing can begin with small, gentle steps. I’m here to listen.
+[07:00:45.910] Browser LOG     ⚡ Processing audio in real-time...
+[07:00:45.910] Browser LOG     🎤 Voice emotion detected: fear (38.9%)
+[07:00:49.357] Browser LOG     📝 Real-time transcript received: hello hello sing me
+[07:00:49.357] Browser LOG     🎭 Sentiment: {"class_id":27,"confidence":98.51,"emotion":"neutral"}
+[07:00:49.357] Browser LOG     🤖 AI Response: Hello there! While I can’t sing, I’m here to listen and support you. How can I help you today?
+[07:03:22.886] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
+[07:03:22.946] Server  LOG     JWT callback - token: {}
+[07:03:26.853] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
+[07:03:26.915] Server  LOG     JWT callback - token: {}
+[07:03:28.968] Browser LOG     🎤 Audio stream started successfully. {}
+[07:03:28.968] Browser LOG     🔗 Creating RTCPeerConnection for voice call
+[07:03:28.968] Browser LOG     ➕ Added audio track
+[07:03:28.968] Browser LOG     ✅ Signalling WebSocket opened
+[07:03:28.968] Browser LOG     📤 Sent offer
+[07:03:28.968] Browser LOG     🧊 ICE Candidate: null
+[07:03:28.968] Browser LOG     📥 Received answer
+[07:03:28.968] Browser LOG     🔄 Connection state: connecting
+[07:03:28.968] Browser LOG     🔄 Connection state: connected
+[07:03:37.348] Browser LOG     ⚡ Processing audio in real-time...
+[07:03:37.348] Browser LOG     🎤 Voice emotion detected: fear (77.9%)
+[07:03:41.145] Browser LOG     📝 Real-time transcript received: are you listening me
+[07:03:41.145] Browser LOG     🎭 Sentiment: {"class_id":27,"confidence":68.54,"emotion":"neutral"}
+[07:03:41.145] Browser LOG     🤖 AI Response: Yes, I'm here and listening. How can I support you right now?
+[07:03:47.232] Browser LOG     ⚡ Processing audio in real-time...
+[07:03:47.232] Browser LOG     🎤 Voice emotion detected: fear (58.9%)
+[07:03:50.958] Browser LOG     ⚡ Processing audio in real-time...
+[07:03:50.958] Browser LOG     🎤 Voice emotion detected: surprise (78.8%)
+[07:03:54.906] Browser LOG     🔄 Connection state: disconnected
+[07:03:55.374] Browser LOG     ⚡ Processing audio in real-time...
+[07:03:55.374] Browser LOG     🎤 Voice emotion detected: fear (85.9%)
+[07:03:55.844] Browser LOG     🔄 Connection state: connected
+[07:03:59.240] Browser LOG     📝 Real-time transcript received: what
+[07:03:59.241] Browser LOG     🎭 Sentiment: {"class_id":27,"confidence":99.53,"emotion":"neutral"}
+[07:03:59.241] Browser LOG     🤖 AI Response: It seems like you might be feeling stuck or unsure. I’m here to listen—what’s on your mind? How can I help?
+[07:04:04.847] Browser LOG     🔄 Connection state: disconnected
+[07:04:06.929] Browser LOG     ⚡ Processing audio in real-time...
+[07:04:06.929] Browser LOG     🎤 Voice emotion detected: fear (55.0%)
+[07:04:10.592] Browser LOG     ⚡ Processing audio in real-time...
+[07:04:10.592] Browser LOG     🎤 Voice emotion detected: fear (36.2%)
+[07:04:14.507] Browser LOG     ⚡ Processing audio in real-time...
+[07:04:14.507] Browser LOG     🎤 Voice emotion detected: angry (61.3%)
+[07:04:14.669] Browser LOG     🔄 Connection state: connected
+[07:04:18.630] Browser LOG     ⚡ Processing audio in real-time...
+[07:04:18.630] Browser LOG     🎤 Voice emotion detected: fear (58.2%)
+[07:04:23.207] Browser LOG     ⚡ Processing audio in real-time...
+[07:04:23.207] Browser LOG     🎤 Voice emotion detected: fear (75.6%)
+[07:04:26.838] Browser LOG     📝 Real-time transcript received: what are you doing right now
+[07:04:26.838] Browser LOG     🎭 Sentiment: {"class_id":7,"confidence":53.78,"emotion":"curiosity"}
+[07:04:26.838] Browser LOG     🤖 AI Response: Right now, I'm here to listen and support you. How can I help you today? Let me know what's on your mind.
+[07:04:37.138] Browser LOG     🔄 Connection state: disconnected
+[07:04:37.754] Browser LOG     ⚡ Processing audio in real-time...
+[07:04:37.754] Browser LOG     🎤 Voice emotion detected: fear (34.5%)
+[07:04:43.275] Browser LOG     ⚡ Processing audio in real-time...
+[07:04:43.275] Browser LOG     🎤 Voice emotion detected: fear (54.1%)
+[07:04:49.045] Browser LOG     ⚡ Processing audio in real-time...
+[07:04:49.045] Browser LOG     🎤 Voice emotion detected: fear (11.3%)
+[07:04:53.547] Browser LOG     ⚡ Processing audio in real-time...
+[07:04:53.547] Browser LOG     🎤 Voice emotion detected: fear (21.0%)
+[07:04:54.673] Browser LOG     🔄 Connection state: connected
+[07:04:56.917] Browser LOG     📝 Real-time transcript received: I am very happy
+[07:04:56.917] Browser LOG     🎭 Sentiment: {"class_id":17,"confidence":97.84,"emotion":"joy"}
+[07:04:56.917] Browser LOG     🤖 AI Response: That's wonderful to hear! 😊 What’s bringing you so much joy today? I’d love to celebrate it with you!
+[07:05:01.432] Browser LOG     🔄 Connection state: disconnected
+[07:05:10.740] Browser LOG     ⚡ Processing audio in real-time...
+[07:05:10.740] Browser LOG     🎤 Voice emotion detected: fear (68.2%)
+[07:05:14.967] Browser LOG     ⚡ Processing audio in real-time...
+[07:05:14.967] Browser LOG     🎤 Voice emotion detected: fear (65.2%)
+[07:05:24.694] Browser LOG     🔄 Connection state: failed
+[07:06:28.954] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
+[07:06:29.040] Server  LOG     JWT callback - token: {}
+[07:06:36.681] Browser LOG     🔌 Signalling WebSocket closed
+[07:13:06.830] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
+[07:13:06.931] Server  LOG     JWT callback - token: {}
+[07:13:08.169] Browser ERROR   Error fetching user data: {}
+[07:13:09.379] Server  ERROR   C:\Users\taimo\Desktop\Desktop_Work\FYP\Implementation\Fyp\Ai_Mirror\Frontend\node_modules\next\dist\compiled\next-server\app-route.runtime.dev.js: Invalid source map. Only conformant source maps can be used to find the original code. Cause: Error: sourceMapURL could not be parsed
+[07:13:09.387] Server  ERROR   C:\Users\taimo\Desktop\Desktop_Work\FYP\Implementation\Fyp\Ai_Mirror\Frontend\node_modules\next\dist\server\lib\trace\tracer.js: Invalid source map. Only conformant source maps can be used to find the original code. Cause: Error: sourceMapURL could not be parsed
+[07:13:09.397] Server  ERROR   Get user name error: SyntaxError: Unexpected end of JSON input
+[07:13:11.742] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
+[07:13:11.834] Server  LOG     JWT callback - token: {}
+[07:13:13.770] Browser LOG     🎤 Audio stream started successfully. {}
+[07:13:13.770] Browser LOG     🔗 Creating RTCPeerConnection for voice call
+[07:13:13.770] Browser LOG     ➕ Added audio track
+[07:13:13.770] Browser LOG     ✅ Signalling WebSocket opened
+[07:13:13.770] Browser LOG     📤 Sent offer
+[07:13:13.770] Browser LOG     🧊 ICE Candidate: null
+[07:13:13.770] Browser LOG     📥 Received answer
+[07:13:13.770] Browser LOG     🔄 Connection state: connecting
+[07:13:13.770] Browser LOG     🔄 Connection state: connected
+[07:13:22.340] Browser LOG     ⚡ Processing audio in real-time...
+[07:13:22.340] Browser LOG     🎤 Voice emotion detected: fear (66.1%)
+[07:13:26.309] Browser LOG     📝 Real-time transcript received: hello
+[07:13:26.309] Browser LOG     🎭 Sentiment: {"class_id":27,"confidence":99.64,"emotion":"neutral"}
+[07:13:26.309] Browser LOG     🤖 AI Response: Hello! It’s good to connect with you. How are you feeling today? I’m here to listen and support you—what’s on your mind?
+[07:13:28.668] Browser LOG     💓 Heartbeat sent
+[07:13:33.403] Browser LOG     ⚡ Processing audio in real-time...
+[07:13:33.403] Browser LOG     🎤 Voice emotion detected: fear (40.7%)
+[07:13:37.663] Browser LOG     ⚡ Processing audio in real-time...
+[07:13:37.663] Browser LOG     🎤 Voice emotion detected: fear (14.3%)
+[07:13:42.169] Browser LOG     ⚡ Processing audio in real-time...
+[07:13:42.169] Browser LOG     🎤 Voice emotion detected: fear (8.5%)
+[07:13:43.699] Browser LOG     💓 Heartbeat sent
+[07:13:45.250] Browser LOG     🔄 Connection state: disconnected
+[07:13:46.551] Browser LOG     ⚡ Processing audio in real-time...
+[07:13:46.551] Browser LOG     🎤 Voice emotion detected: fear (82.9%)
+[07:13:47.083] Browser LOG     🔄 Connection state: connected
+[07:13:50.381] Browser LOG     📝 Real-time transcript received: I am very happy
+[07:13:50.381] Browser LOG     🎭 Sentiment: {"class_id":17,"confidence":97.84,"emotion":"joy"}
+[07:13:50.381] Browser LOG     🤖 AI Response: That’s wonderful to hear! 😊 What’s bringing you so much joy today? I’d love to celebrate it with you!
+[07:13:55.552] Browser LOG     🔄 Connection state: disconnected
+[07:13:58.699] Browser LOG     💓 Heartbeat sent
+[07:14:00.258] Browser LOG     ⚡ Processing audio in real-time...
+[07:14:00.258] Browser LOG     🎤 Voice emotion detected: fear (30.9%)
+[07:14:06.322] Browser LOG     ⚡ Processing audio in real-time...
+[07:14:06.322] Browser LOG     🎤 Voice emotion detected: fear (44.4%)
+[07:14:09.014] Browser LOG     ⚡ Processing audio in real-time...
+[07:14:09.015] Browser LOG     🎤 Voice emotion detected: sad (70.0%)
+[07:14:13.089] Browser LOG     ⚡ Processing audio in real-time...
+[07:14:13.089] Browser LOG     🎤 Voice emotion detected: fear (43.2%)
+[07:14:13.714] Browser LOG     💓 Heartbeat sent
+[07:14:16.106] Browser LOG     ⚡ Processing audio in real-time...
+[07:14:16.106] Browser LOG     🎤 Voice emotion detected: fear (45.7%)
+[07:14:17.084] Browser LOG     🔄 Connection state: failed
+[07:14:19.416] Browser LOG     ⚡ Processing audio in real-time...
+[07:14:19.416] Browser LOG     🎤 Voice emotion detected: fear (23.0%)
+[07:14:22.041] Browser LOG     ⚡ Processing audio in real-time...
+[07:14:22.041] Browser LOG     🎤 Voice emotion detected: surprise (83.0%)
+[07:14:25.335] Browser LOG     ⚡ Processing audio in real-time...
+[07:14:25.335] Browser LOG     🎤 Voice emotion detected: fear (54.0%)
+[07:14:28.723] Browser LOG     💓 Heartbeat sent
+[07:14:43.732] Browser LOG     💓 Heartbeat sent
+[07:14:58.747] Browser LOG     💓 Heartbeat sent
+[07:15:13.761] Browser LOG     💓 Heartbeat sent
+[07:15:28.767] Browser LOG     💓 Heartbeat sent
+[07:15:43.836] Browser LOG     💓 Heartbeat sent
+[07:15:58.796] Browser LOG     💓 Heartbeat sent
+[07:16:13.861] Browser LOG     💓 Heartbeat sent
+[07:16:27.243] Browser LOG     🔌 Signalling WebSocket closed 1006 
+[07:16:27.243] Browser LOG     🔄 Reconnecting in 1000ms (attempt 1/5)
+[07:16:28.312] Browser LOG     🔄 Attempting to reconnect...
+[07:16:28.312] Browser LOG     🔗 Creating RTCPeerConnection for voice call
+[07:16:28.312] Browser LOG     ➕ Added audio track
+[07:16:32.446] Browser ERROR   ❌ WebSocket error: {"isTrusted":true}
+[07:16:32.447] Browser LOG     🔌 Signalling WebSocket closed 1006 
+[07:16:32.447] Browser LOG     🔄 Reconnecting in 2000ms (attempt 2/5)
+[07:16:34.467] Browser LOG     🔄 Attempting to reconnect...
+[07:16:34.467] Browser LOG     🔗 Creating RTCPeerConnection for voice call
+[07:16:34.467] Browser LOG     ➕ Added audio track
+[07:16:36.506] Browser ERROR   ❌ WebSocket error: {"isTrusted":true}
+[07:16:36.506] Browser LOG     🔌 Signalling WebSocket closed 1006 
+[07:16:36.506] Browser LOG     🔄 Reconnecting in 3000ms (attempt 3/5)
+[07:16:39.515] Browser LOG     🔄 Attempting to reconnect...
+[07:16:39.515] Browser LOG     🔗 Creating RTCPeerConnection for voice call
+[07:16:39.515] Browser LOG     ➕ Added audio track
+[07:16:41.561] Browser ERROR   ❌ WebSocket error: {"isTrusted":true}
+[07:16:41.561] Browser LOG     🔌 Signalling WebSocket closed 1006 
+[07:16:41.561] Browser LOG     🔄 Reconnecting in 4000ms (attempt 4/5)
+[07:16:45.576] Browser LOG     🔄 Attempting to reconnect...
+[07:16:45.576] Browser LOG     🔗 Creating RTCPeerConnection for voice call
+[07:16:45.576] Browser LOG     ➕ Added audio track
+[07:16:47.613] Browser ERROR   ❌ WebSocket error: {"isTrusted":true}
+[07:16:47.613] Browser LOG     🔌 Signalling WebSocket closed 1006 
+[07:16:47.613] Browser LOG     🔄 Reconnecting in 5000ms (attempt 5/5)
+[07:16:52.794] Browser LOG     🔄 Attempting to reconnect...
+[07:16:52.794] Browser LOG     🔗 Creating RTCPeerConnection for voice call
+[07:16:52.794] Browser LOG     ➕ Added audio track
+[07:16:52.794] Browser LOG     ✅ Signalling WebSocket opened
+[07:16:52.794] Browser LOG     📤 Sent offer
+[07:16:52.794] Browser LOG     🧊 ICE Candidate: null
+[07:16:52.794] Browser LOG     📥 Received answer
+[07:16:52.794] Browser LOG     🔄 Connection state: connecting
+[07:16:52.794] Browser LOG     🔄 Connection state: connected
+[07:17:03.050] Browser LOG     🔄 Connection state: disconnected
+[07:17:07.667] Browser LOG     💓 Heartbeat sent
+[07:17:10.512] Browser LOG     ⚡ Processing audio in real-time...
+[07:17:10.512] Browser LOG     🎤 Voice emotion detected: fear (70.0%)
+[07:17:13.558] Browser LOG     ⚡ Processing audio in real-time...
+[07:17:13.558] Browser LOG     🎤 Voice emotion detected: surprise (75.4%)
+[07:17:16.288] Browser LOG     ⚡ Processing audio in real-time...
+[07:17:16.288] Browser LOG     🎤 Voice emotion detected: fear (70.0%)
+[07:17:18.329] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
+[07:17:18.428] Server  LOG     JWT callback - token: {}
+[07:17:19.357] Browser LOG     ⚡ Processing audio in real-time...
+[07:17:19.357] Browser LOG     🎤 Voice emotion detected: neutral (78.7%)
+[07:17:23.494] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
+[07:17:23.581] Server  LOG     JWT callback - token: {}
+[07:17:25.421] Browser LOG     🎤 Audio stream started successfully. {}
+[07:17:25.422] Browser LOG     🔗 Creating RTCPeerConnection for voice call
+[07:17:25.422] Browser LOG     ➕ Added audio track
+[07:17:25.422] Browser LOG     ✅ Signalling WebSocket opened
+[07:17:25.422] Browser LOG     📤 Sent offer
+[07:17:25.422] Browser LOG     🧊 ICE Candidate: null
+[07:17:25.422] Browser LOG     📥 Received answer
+[07:17:25.422] Browser LOG     🔄 Connection state: connecting
+[07:17:25.422] Browser LOG     🔄 Connection state: connected
+[07:17:32.087] Browser LOG     ⚡ Processing audio in real-time...
+[07:17:32.087] Browser LOG     🎤 Voice emotion detected: fear (52.3%)
+[07:17:33.720] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
+[07:17:33.986] Server  LOG     JWT callback - token: {}
+[07:17:38.827] Browser LOG     ⚡ Processing audio in real-time...
+[07:17:38.827] Browser LOG     🎤 Voice emotion detected: fear (41.4%)
+[07:17:40.271] Browser LOG     💓 Heartbeat sent
+[07:17:43.077] Browser LOG     ⚡ Processing audio in real-time...
+[07:17:43.077] Browser LOG     🎤 Voice emotion detected: fear (70.0%)
+[07:17:48.644] Browser LOG     ⚡ Processing audio in real-time...
+[07:17:48.644] Browser LOG     🎤 Voice emotion detected: angry (87.1%)
+[07:17:55.308] Browser LOG     💓 Heartbeat sent
+[07:17:57.483] Browser LOG     📝 Real-time transcript received: are you single
+[07:17:57.483] Browser LOG     🎭 Sentiment: {"class_id":7,"confidence":75.38,"emotion":"curiosity"}
+[07:17:57.483] Browser LOG     🤖 AI Response: I’m an AI, so I don’t have a relationship status, but I’m here to support you! How can I help today?
+[07:18:05.107] Browser LOG     🔄 Connection state: disconnected
+[07:18:09.590] Browser LOG     ⚡ Processing audio in real-time...
+[07:18:09.590] Browser LOG     🎤 Voice emotion detected: fear (70.0%)
+[07:18:10.328] Browser LOG     💓 Heartbeat sent
+[07:18:13.516] Browser LOG     ⚡ Processing audio in real-time...
+[07:18:13.516] Browser LOG     🎤 Voice emotion detected: fear (65.1%)
+[07:18:17.976] Browser LOG     ⚡ Processing audio in real-time...
+[07:18:17.976] Browser LOG     🎤 Voice emotion detected: fear (62.5%)
+[07:18:22.490] Browser LOG     ⚡ Processing audio in real-time...
+[07:18:22.490] Browser LOG     🎤 Voice emotion detected: fear (78.7%)
+[07:18:22.847] Browser LOG     🔄 Connection state: connected
+[07:18:25.315] Browser LOG     💓 Heartbeat sent
+[07:18:26.986] Browser LOG     📝 Real-time transcript received: I am very happy
+[07:18:26.986] Browser LOG     🎭 Sentiment: {"class_id":17,"confidence":97.84,"emotion":"joy"}
+[07:18:26.986] Browser LOG     🤖 AI Response: That's wonderful to hear! 😊 What's bringing you this joy today? I'd love to celebrate it with you!
+[07:18:29.081] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
+[07:18:29.213] Server  LOG     JWT callback - token: {}
+[07:18:35.294] Browser LOG     🔄 Connection state: disconnected
+[07:18:38.575] Browser LOG     ⚡ Processing audio in real-time...
+[07:18:38.575] Browser LOG     🎤 Voice emotion detected: fear (70.0%)
+[07:18:40.316] Browser LOG     💓 Heartbeat sent
+[07:18:42.734] Browser LOG     🔌 Signalling WebSocket closed 1000 
+[07:18:52.351] Server  LOG      ○ Compiling /video-call ...
+[07:18:57.266] Browser LOG     🧹 VideoDisplay cleanup running...
+[07:18:57.403] Browser LOG     ✅ Face detection models loaded
+[07:18:57.403] Browser LOG     ✅ Face detection models loaded
+[07:18:57.887] Browser LOG     ✅ Media stream obtained with enhanced audio constraints
+[07:18:57.887] Browser LOG     ⚠️ Stream resolved after unmount, stopping immediately
+[07:18:58.579] Browser LOG     ✅ Media stream obtained with enhanced audio constraints
+[07:18:58.579] Browser LOG     ✅ Video playing
+[07:18:58.579] Browser LOG     ✅ Video metadata loaded
+[07:18:58.580] Browser LOG     ✅ Camera ready with dimensions: 640 x 480
+[07:18:58.580] Browser LOG     ✅ Video playing
+[07:18:58.580] Browser LOG     ✅ Emotion WebSocket Connected
+[07:18:58.846] Browser LOG     ✅ Signalling WebSocket Connected
+[07:18:58.846] Browser LOG     🔗 Creating new RTCPeerConnection (localhost mode)
+[07:18:58.846] Browser LOG     ➕ Added audio track
+[07:18:58.846] Browser LOG     ➕ Added video track
+[07:18:58.846] Browser LOG     ✅ Audio monitoring initialized
+[07:18:58.846] Browser LOG     📤 Sent offer to remote peer
+[07:18:58.846] Browser LOG     🧊 Sent ICE candidate
+[07:18:58.846] Browser LOG     🧊 Sent ICE candidate
+[07:19:11.735] Browser LOG     ✅ Remote answer set successfully
+[07:19:11.735] Browser LOG     🧊 ICE connection state: checking
+[07:19:11.735] Browser LOG     🔄 Connection state: connecting
+[07:19:11.735] Browser LOG     🧊 ICE connection state: connected
+[07:19:11.895] Browser LOG     🔄 Connection state: connected
+[07:19:11.896] Browser LOG     ⚡ Processing audio in real-time...
+[07:19:11.896] Browser LOG     🎤 Voice emotion detected: fear (52.4%)
+[07:19:19.834] Browser LOG     ⚡ Processing audio in real-time...
+[07:19:19.834] Browser LOG     🎤 Voice emotion detected: fear (70.0%)
+[07:19:19.834] Browser LOG     ⚡ Processing audio in real-time...
+[07:19:19.834] Browser LOG     🎤 Voice emotion detected: fear (70.0%)
+[07:19:19.834] Browser LOG     😊 Detected: neutral (100%)
+[07:19:19.964] Browser LOG     😊 Detected: neutral (96%)
+[07:19:20.469] Browser LOG     😊 Detected: neutral (96%)
+[07:19:21.288] Browser LOG     🧊 ICE connection state: disconnected
+[07:19:21.288] Browser LOG     🔄 Connection state: disconnected
+[07:19:22.467] Browser LOG     😊 Detected: neutral (72%)
+[07:19:23.474] Browser LOG     😊 Detected: neutral (100%)
+[07:19:24.064] Browser LOG     😊 Detected: neutral (100%)
+[07:19:24.535] Browser LOG     😊 Detected: neutral (100%)
+[07:19:25.059] Browser LOG     😊 Detected: neutral (100%)
+[07:19:25.505] Browser LOG     😊 Detected: neutral (100%)
+[07:19:26.067] Browser LOG     😊 Detected: neutral (100%)
+[07:19:26.579] Browser LOG     😊 Detected: neutral (100%)
+[07:19:27.099] Browser LOG     😊 Detected: neutral (100%)
+[07:19:27.367] Browser LOG     ⚡ Processing audio in real-time...
+[07:19:27.367] Browser LOG     🎤 Voice emotion detected: fear (70.0%)
+[07:19:27.597] Browser LOG     😊 Detected: neutral (100%)
+[07:19:28.064] Browser LOG     😊 Detected: neutral (100%)
+[07:19:28.665] Browser LOG     😊 Detected: neutral (100%)
+[07:19:29.103] Browser LOG     😊 Detected: neutral (100%)
+[07:19:29.649] Browser LOG     😊 Detected: neutral (100%)
+[07:19:30.132] Browser LOG     😊 Detected: neutral (100%)
+[07:19:30.612] Browser LOG     😊 Detected: neutral (100%)
+[07:19:31.105] Browser LOG     😊 Detected: neutral (100%)
+[07:19:31.627] Browser LOG     😊 Detected: neutral (100%)
+[07:19:32.138] Browser LOG     😊 Detected: neutral (100%)
+[07:19:32.632] Browser LOG     😊 Detected: neutral (100%)
+[07:19:33.205] Browser LOG     😊 Detected: neutral (100%)
+[07:19:33.671] Browser LOG     😊 Detected: neutral (100%)
+[07:19:34.190] Browser LOG     😊 Detected: neutral (100%)
+[07:19:34.718] Browser LOG     😊 Detected: neutral (100%)
+[07:19:35.219] Browser LOG     😊 Detected: neutral (100%)
+[07:19:35.729] Browser LOG     😊 Detected: neutral (100%)
+[07:19:36.276] Browser LOG     😊 Detected: neutral (100%)
+[07:19:36.839] Browser LOG     😊 Detected: neutral (100%)
+[07:19:37.278] Browser LOG     ⚡ Processing audio in real-time...
+[07:19:37.278] Browser LOG     🎤 Voice emotion detected: fear (70.0%)
+[07:19:37.278] Browser LOG     😊 Detected: neutral (99%)
+[07:19:37.762] Browser LOG     😊 Detected: neutral (99%)
+[07:19:38.311] Browser LOG     😊 Detected: neutral (87%)
+[07:19:38.843] Browser LOG     😊 Detected: neutral (100%)
+[07:19:39.371] Browser LOG     😊 Detected: neutral (99%)
+[07:19:39.826] Browser LOG     😊 Detected: neutral (98%)
+[07:19:40.340] Browser LOG     😊 Detected: neutral (98%)
+[07:19:40.941] Browser LOG     😊 Detected: neutral (99%)
+[07:19:41.416] Browser LOG     😊 Detected: neutral (100%)
+[07:19:41.842] Browser LOG     😊 Detected: neutral (100%)
+[07:19:42.357] Browser LOG     😊 Detected: neutral (100%)
+[07:19:42.903] Browser LOG     😊 Detected: neutral (100%)
+[07:19:43.417] Browser LOG     😊 Detected: neutral (100%)
+[07:19:43.933] Browser LOG     😊 Detected: neutral (100%)
+[07:19:44.389] Browser LOG     😊 Detected: neutral (100%)
+[07:19:44.934] Browser LOG     😊 Detected: neutral (100%)
+[07:19:45.451] Browser LOG     ⚡ Processing audio in real-time...
+[07:19:45.451] Browser LOG     🎤 Voice emotion detected: fear (70.0%)
+[07:19:45.451] Browser LOG     😊 Detected: neutral (100%)
+[07:19:46.400] Browser LOG     😊 Detected: neutral (100%)
+[07:19:46.523] Browser LOG     😊 Detected: neutral (100%)
+[07:19:46.759] Browser LOG     🧊 ICE connection state: failed
+[07:19:46.759] Browser LOG     🔄 Connection state: failed
+[07:19:47.021] Browser LOG     😊 Detected: neutral (100%)
+[07:19:47.474] Browser LOG     😊 Detected: neutral (100%)
+[07:19:48.058] Browser LOG     😊 Detected: neutral (100%)
+[07:19:48.555] Browser LOG     😊 Detected: neutral (100%)
+[07:19:49.147] Browser LOG     😊 Detected: neutral (99%)
+[07:19:49.147] Browser LOG     ⚡ Real-time transcript: are you listening me
+[07:19:49.147] Browser LOG     🎭 Sentiment: {"class_id":27,"confidence":68.54,"emotion":"neutral"}
+[07:19:49.147] Browser LOG     🤖 AI Response: Yes, I'm here and listening. Please share what's on your mind—I'm ready to support you. How can I help?
+[07:19:49.591] Browser LOG     😊 Detected: neutral (100%)
+[07:19:50.074] Browser LOG     😊 Detected: neutral (100%)
+[07:19:50.618] Browser LOG     😊 Detected: neutral (100%)
+[07:19:51.073] Browser LOG     😊 Detected: neutral (99%)
+[07:19:51.702] Browser LOG     😊 Detected: neutral (100%)
+[07:19:51.702] Browser LOG     ⚡ Processing audio in real-time...
+[07:19:51.702] Browser LOG     🎤 Voice emotion detected: fear (70.0%)
+[07:19:52.676] Browser LOG     😊 Detected: neutral (100%)
+[07:19:52.813] Browser LOG     😊 Detected: neutral (100%)
+[07:19:53.328] Browser LOG     😊 Detected: neutral (97%)
+[07:19:53.751] Browser LOG     😊 Detected: neutral (100%)
+[07:19:54.202] Browser LOG     😊 Detected: neutral (90%)
+[07:19:54.779] Browser LOG     😊 Detected: neutral (65%)
+[07:19:58.015] Browser LOG     😊 Detected: neutral (98%)
+[07:19:58.015] Browser LOG     😊 Detected: neutral (97%)
+[07:19:58.016] Browser LOG     😊 Detected: neutral (96%)
+[07:19:58.028] Browser LOG     😊 Detected: neutral (98%)
+[07:19:58.030] Browser LOG     😊 Detected: neutral (88%)
+[07:19:58.056] Browser LOG     😊 Detected: neutral (94%)
+[07:19:58.966] Browser LOG     😊 Detected: neutral (100%)
+[07:19:58.966] Browser LOG     😊 Detected: neutral (100%)
+[07:19:59.528] Browser LOG     😊 Detected: neutral (72%)
+[07:20:00.114] Browser LOG     😊 Detected: angry (71%)
+[07:20:00.511] Browser LOG     😊 Detected: neutral (99%)
+[07:20:01.059] Browser LOG     😊 Detected: neutral (99%)
+[07:20:01.569] Browser LOG     😊 Detected: neutral (95%)
+[07:20:01.971] Browser LOG     😊 Detected: neutral (94%)
+[07:20:02.528] Browser LOG     😊 Detected: neutral (99%)
+[07:20:03.101] Browser LOG     😊 Detected: neutral (100%)
+[07:20:03.606] Browser LOG     😊 Detected: neutral (96%)
+[07:20:04.091] Browser LOG     😊 Detected: neutral (100%)
+[07:20:05.443] Browser LOG     😊 Detected: neutral (88%)
+[07:20:07.206] Browser LOG     ❌ Signalling WebSocket Disconnected
+[07:20:07.206] Browser LOG     ❌ Emotion WebSocket Disconnected
+[07:20:10.488] Server  LOG     Redirect callback - URL: "http://localhost:3000/onboarding" "baseUrl:" "http://localhost:3000"
+[07:20:10.789] Browser LOG     😊 Detected: neutral (96%)
+[07:20:10.829] Server  LOG     JWT callback - token: {}
+[07:20:11.568] Browser LOG     🧹 VideoDisplay cleanup running...
+[07:20:11.568] Browser LOG     🛑 Stopped audio track
+[07:20:11.568] Browser LOG     🛑 Stopped video track
+[07:20:11.568] Browser LOG     😊 Detected: neutral (98%)
+[07:20:11.568] Browser ERROR   ❌ Emotion WebSocket Error: {"isTrusted":true}
+[07:20:11.568] Browser LOG     ❌ Emotion WebSocket Disconnected
+[07:20:11.568] Browser ERROR   ❌ Signalling WebSocket Error: {"isTrusted":true}
+[07:20:11.568] Browser LOG     ❌ Signalling WebSocket Disconnected

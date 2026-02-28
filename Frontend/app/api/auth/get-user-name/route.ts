@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
-import { Pool } from "pg";
+import { pool } from "@/lib/db";
 
 export async function POST(req: Request) {
-  let tempPool: Pool | null = null;
-  
   try {
     const body = await req.json();
     const { email } = body;
@@ -15,17 +13,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // Create direct database connection
-    tempPool = new Pool({
-      user: 'postgres',
-      host: 'localhost',
-      database: 'ai_mirror',
-      password: 'kizilelma',
-      port: 5432,
-    });
-
-    // Get user name from database
-    const result = await tempPool.query(
+    // Get user name from database using the shared pool
+    const result = await pool.query(
       "SELECT name, avatar_id FROM auth_users WHERE email = $1",
       [email]
     );
@@ -47,9 +36,5 @@ export async function POST(req: Request) {
       { error: "Failed to get user name" },
       { status: 500 }
     );
-  } finally {
-    if (tempPool) {
-      await tempPool.end();
-    }
   }
 }

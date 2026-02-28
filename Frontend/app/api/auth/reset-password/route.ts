@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { Pool } from "pg";
+import { pool } from "@/lib/db";
 
 export async function POST(req: Request) {
-  let tempPool: Pool | null = null;
-  
   try {
     const body = await req.json();
     const { email, password } = body;
@@ -23,17 +21,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // Create direct database connection
-    tempPool = new Pool({
-      user: 'postgres',
-      host: 'localhost',
-      database: 'ai_mirror',
-      password: 'kizilelma',
-      port: 5432,
-    });
-
     // Check if user exists
-    const userCheck = await tempPool.query(
+    const userCheck = await pool.query(
       "SELECT id FROM auth_users WHERE email = $1",
       [email]
     );
@@ -46,7 +35,7 @@ export async function POST(req: Request) {
     }
 
     // Check if OTP was verified (security check)
-    const otpCheck = await tempPool.query(
+    const otpCheck = await pool.query(
       `SELECT * FROM otp_verifications 
        WHERE email = $1 
        AND verified = TRUE 
@@ -66,13 +55,13 @@ export async function POST(req: Request) {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // Update password
-    await tempPool.query(
+    await pool.query(
       "UPDATE auth_users SET password = $1 WHERE email = $2",
       [hashedPassword, email]
     );
 
     // Delete used OTP records for this email
-    await tempPool.query(
+    await pool.query(
       "DELETE FROM otp_verifications WHERE email = $1",
       [email]
     );
@@ -92,9 +81,6 @@ export async function POST(req: Request) {
       { error: "Failed to reset password" },
       { status: 500 }
     );
-  } finally {
-    if (tempPool) {
-      await tempPool.end();
-    }
+
   }
 }

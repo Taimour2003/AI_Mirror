@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
-import { Pool } from "pg";
+import { pool } from "@/lib/db";
 
 export async function POST(request: NextRequest) {
-  let tempPool: Pool | null = null;
-  
   try {
     const session = await getServerSession(authOptions);
     
@@ -20,17 +18,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });
     }
 
-    // Create direct database connection
-    tempPool = new Pool({
-      user: 'postgres',
-      host: 'localhost',
-      database: 'ai_mirror',
-      password: 'kizilelma',
-      port: 5432,
-    });
-
     // Add avatar_id column if it doesn't exist
-    await tempPool.query(`
+    await pool.query(`
       ALTER TABLE auth_users 
       ADD COLUMN IF NOT EXISTS avatar_id TEXT;
     `).catch(() => {
@@ -38,7 +27,7 @@ export async function POST(request: NextRequest) {
     });
 
     // Update user's name, avatar, and mark onboarding as completed
-    await tempPool.query(
+    await pool.query(
       `UPDATE auth_users 
        SET name = $1, avatar_id = $2, onboarding_completed = TRUE 
        WHERE email = $3`,
@@ -57,9 +46,5 @@ export async function POST(request: NextRequest) {
       { error: "Failed to complete onboarding" },
       { status: 500 }
     );
-  } finally {
-    if (tempPool) {
-      await tempPool.end();
-    }
   }
 }

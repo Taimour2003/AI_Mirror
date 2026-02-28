@@ -2,11 +2,9 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/auth";
 import bcrypt from "bcryptjs";
-import { Pool } from "pg";
+import { pool } from "@/lib/db";
 
 export async function POST(req: Request) {
-  let tempPool: Pool | null = null;
-  
   try {
     const session = await getServerSession(authOptions);
 
@@ -34,17 +32,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // Create direct database connection
-    tempPool = new Pool({
-      user: 'postgres',
-      host: 'localhost',
-      database: 'ai_mirror',
-      password: 'kizilelma',
-      port: 5432,
-    });
-
     // Get current user
-    const userResult = await tempPool.query(
+    const userResult = await pool.query(
       "SELECT * FROM auth_users WHERE email = $1",
       [session.user.email]
     );
@@ -80,7 +69,7 @@ export async function POST(req: Request) {
     const hashedPassword = await bcrypt.hash(newPassword, 10);
 
     // Update password
-    await tempPool.query(
+    await pool.query(
       "UPDATE auth_users SET password = $1 WHERE email = $2",
       [hashedPassword, session.user.email]
     );
@@ -97,9 +86,6 @@ export async function POST(req: Request) {
       { error: "Failed to change password" },
       { status: 500 }
     );
-  } finally {
-    if (tempPool) {
-      await tempPool.end();
-    }
+
   }
 }

@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
-import { Pool } from "pg";
+import { pool } from "@/lib/db";
 
 export async function POST(req: Request) {
-  let tempPool: Pool | null = null;
-  
   try {
     const body = await req.json();
     const { email, otp } = body;
@@ -15,17 +13,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // Create direct database connection
-    tempPool = new Pool({
-      user: 'postgres',
-      host: 'localhost',
-      database: 'ai_mirror',
-      password: 'kizilelma',
-      port: 5432,
-    });
-
     // Verify OTP
-    const result = await tempPool.query(
+    const result = await pool.query(
       `SELECT * FROM otp_verifications 
        WHERE email = $1 
        AND otp = $2 
@@ -44,7 +33,7 @@ export async function POST(req: Request) {
     }
 
     // Mark OTP as verified
-    await tempPool.query(
+    await pool.query(
       `UPDATE otp_verifications 
        SET verified = TRUE 
        WHERE id = $1`,
@@ -64,9 +53,6 @@ export async function POST(req: Request) {
       { error: "Failed to verify OTP" },
       { status: 500 }
     );
-  } finally {
-    if (tempPool) {
-      await tempPool.end();
-    }
+
   }
 }
