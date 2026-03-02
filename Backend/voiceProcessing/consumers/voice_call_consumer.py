@@ -1,0 +1,311 @@
+"""
+WebSocket consumer for voice call processing.
+Handles audio streaming, STT, LLM, and TTS pipeline for voice conversations.
+"""
+
+from typing import List, Optional, Dict
+import json
+import asyncio
+
+from channels.generic.websocket import AsyncWebsocketConsumer
+
+from common.utils.constants import VAD_SILENCE_THRESHOLD_SECONDS
+from common.utils.logging_config import consumer_logger as logger
+
+# Import services
+from voiceProcessing.services.voice_call_services import VoiceCallPipelineService
+
+# Import serializers
+from voiceProcessing.serializers.voice_call_serializers import (
+    AudioDataSerializer,
+    VideoFrameSerializer,
+    TranscriptSerializer,
+    VoiceEmotionSerializer,
+    AudioReceivedSerializer,
+    TTSAudioSerializer,
+    AIResponseSerializer,
+)
+
+# Import validators
+from voiceProcessing.validators.voice_call_validators import MessageValidator
+
+# Import utils
+from voiceProcessing.utils.voice_call_utils import (
+    BufferManager,
+    TimingUtils,
+)
+
+# Import permissions
+from voiceProcessing.permissions.voice_call_permissions import (
+    VoiceCallPermission,
+    VoiceCallSecurityValidator,
+)
+
+import base64
+
+class VoiceCallConsumer(AsyncWebsocketConsumer):
+    """
+    Tasks for voice call consumer:
+    WebSocket consumer for voice call processing.
+
+    Handles audio streaming and processing pipeline:
+    1. Receives audio chunks from client
+    2. Detects voice activity (silence detection)
+    3. Speech-to-Text transcription
+    4. Voice emotion analysis
+    5. LLM-based response generation
+    6. Text-to-Speech synthesis
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        """Initialize voice call consumer with required state."""
+        super().__init__(*args, **kwargs)
+
+        self.audio_data_buffer: List[bytes] = []
+        self.conversation_history: List[Dict[str, str]] = []
+        self.video_frame_base64: Optional[str] = None
+        self.last_audio_time: Optional[float] = None
+        self.vad_task: Optional[asyncio.Task] = None
+
+        # Initialize pipeline service
+        self.pipeline_service = VoiceCallPipelineService()
+
+        logger.info("VoiceCallConsumer instance created")
+
+    async def connect(self) -> None:
+        """Handle WebSocket connection and initialize room."""
+        # Check permissions
+        has_permission = await VoiceCallPermission.check_connection_permission(
+            self.scope
+        )
+        if not has_permission:
+            await self.close()
+            return
+
+        # Get and validate room name
+        self.room_name = self.scope["url_route"]["kwargs"].get("room_name", "default")
+
+        # Sanitize room name
+        self.room_name = VoiceCallSecurityValidator.sanitize_room_name(self.room_name)
+
+        # Validate room name
+        if not VoiceCallSecurityValidator.validate_room_name(self.room_name):
+            await self.close()
+            return
+
+        self.room_group_name = f"chat_{self.room_name}"
+        await self.channel_layer.group_add(self.room_group_name, self.channel_name)
+        await self.accept()
+
+        logger.info(
+            f"Voice call WebSocket connected: {self.channel_name} (room: {self.room_name})"
+        )
+
+        # Send connection message using serializer
+        await self.send_text_message("AI Status: Connected. Please speak to me!")
+
+    async def receive(self, text_data=None, bytes_data=None):
+        """Handle incoming WebSocket messages"""
+
+        # Handle JSON messages (audio_data, video_frame, etc.)
+        if text_data:
+            try:
+                data = json.loads(text_data)
+                msg_type = data.get("type")
+
+                # Validate message type
+                allowed_types = ["audio_data", "video_frame"]
+                is_valid, error = MessageValidator.validate_message_type(
+                    msg_type, allowed_types
+                )
+
+                if not is_valid:
+                    print(f"❓ {error}")
+                    return
+
+                if msg_type == "audio_data":
+                    # Validate and deserialize audio data
+                    try:
+                        validated_data = AudioDataSerializer.validate(data)
+                        await self._handle_audio_data(validated_data)
+                    except ValueError as e:
+                        print(f"❌ Invalid audio data: {e}")
+
+                elif msg_type == "video_frame":
+                    # Validate and deserialize video frame
+                    try:
+                        validated_data = VideoFrameSerializer.validate(data)
+                        self.video_frame_base64 = validated_data["frame"]
+                        print("📹 Received video frame")
+                    except ValueError as e:
+                        print(f"❌ Invalid video frame: {e}")
+
+            except json.JSONDecodeError as e:
+                print(f"❌ Invalid JSON received: {e}")
+
+        # Handle binary data (if you want to support direct binary in future)
+        elif bytes_data:
+            self.audio_data_buffer.append(bytes_data)
+            self.last_audio_time = asyncio.get_running_loop().time()
+            print(f"📥 Received binary audio: {len(bytes_data)} bytes")
+
+    async def _handle_audio_data(self, validated_data: Dict) -> None:
+        
+
+        audio_base64 = validated_data["audio"]
+        timestamp = validated_data["timestamp"]
+
+        # Decode base64 audio and add to buffer
+        audio_bytes = base64.b64decode(audio_base64)
+        self.audio_data_buffer.append(audio_bytes)
+        self.last_audio_time = asyncio.get_running_loop().time()
+
+        print(
+            f"📥 Received audio chunk: {len(audio_bytes)} bytes "
+            f"(Buffer size: {BufferManager.get_buffer_size(self.audio_data_buffer)}) "
+            f"at {timestamp}"
+        )
+
+        # Send acknowledgment using serializer
+        response = AudioReceivedSerializer.serialize(
+            chunk_size=len(audio_bytes),
+            buffer_size=BufferManager.get_buffer_size(self.audio_data_buffer),
+            timestamp=timestamp,
+        )
+        await self.send(text_data=json.dumps(response))
+
+        # Start/restart VAD monitoring safely
+        if self.vad_task:
+            if not self.vad_task.done():
+                self.vad_task.cancel()  # Cancel any old running task
+
+        # Always start fresh
+        self.vad_task = asyncio.create_task(self.monitor_silence())
+
+    async def monitor_silence(self):
+        """Monitor for silence to detect end of turn"""
+        logger.info(
+            f"Starting silence monitoring (VAD threshold: {VAD_SILENCE_THRESHOLD_SECONDS}s)"
+        )
+
+        check_count = 0
+
+        while True:
+            await asyncio.sleep(0.2)  # Check every 200ms
+            check_count += 1
+
+            if not self.audio_data_buffer:
+                if check_count % 25 == 0:  # Log every 5 seconds if no data
+                    print(f"⏳ Waiting for audio input...")
+                continue
+
+            # Check if silence threshold exceeded using TimingUtils
+            current_time = asyncio.get_running_loop().time()
+            time_since_last = TimingUtils.calculate_silence_duration(
+                current_time, self.last_audio_time
+            )
+
+            if check_count % 5 == 0:  # Log every 1 second
+                buffer_size = BufferManager.get_buffer_size(self.audio_data_buffer)
+                print(f"⏳ Buffer={buffer_size} chunks, Silence={time_since_last:.2f}s")
+
+            # Check if should process audio
+            if TimingUtils.should_process_audio(
+                self.last_audio_time, current_time, VAD_SILENCE_THRESHOLD_SECONDS
+            ):
+                # Silence detected - process accumulated audio
+                print(f"\n✅ SILENCE DETECTED ({time_since_last:.2f}s)")
+                print(
+                    f"📦 Processing {BufferManager.get_buffer_size(self.audio_data_buffer)} audio chunks"
+                )
+
+                # Process in background without blocking new audio
+                asyncio.create_task(self.process_audio_for_ai())
+                return  # Exit monitoring after triggering processing
+
+    async def process_audio_for_ai(self):
+        """Process accumulated audio through STT -> LLM -> TTS pipeline"""
+
+        print("\n🚀 Starting audio processing pipeline...")
+
+        print("\n" + "=" * 60)
+        print("🎙️ TURN START: Audio processing pipeline initiated")
+        print("=" * 60)
+
+        # Safely copy and clear buffer IMMEDIATELY to allow new audio
+        audio_chunks = BufferManager.copy_and_clear_buffer(self.audio_data_buffer)
+        self.last_audio_time = None
+
+        # Restart VAD monitoring immediately for next utterance
+        if not self.vad_task or self.vad_task.done():
+            self.vad_task = asyncio.create_task(self.monitor_silence())
+            print("✅ VAD monitoring restarted for next utterance")
+
+        try:
+            # Process through pipeline service
+            results = await self.pipeline_service.process_audio_pipeline(
+                audio_chunks, self.conversation_history
+            )
+
+            # Send transcript to client if available
+            if results["transcript"]:
+                transcript_msg = TranscriptSerializer.serialize(
+                    text=results["transcript"],
+                    timestamp=asyncio.get_running_loop().time(),
+                )
+                await self.send(text_data=json.dumps(transcript_msg))
+                print(f"   ✓ Transcript sent to frontend")
+
+            # Send voice emotion to client if available
+            if results["voice_emotion"]:
+                emotion_msg = VoiceEmotionSerializer.serialize(
+                    emotion=results["voice_emotion"]["emotion"],
+                    confidence=results["voice_emotion"]["confidence"],
+                    features=results["voice_emotion"]["features"],
+                    timestamp=asyncio.get_running_loop().time(),
+                )
+                await self.send(text_data=json.dumps(emotion_msg))
+                print(f"   ✓ Voice emotion sent to frontend")
+
+            # Send AI response text if available
+            if results["ai_response"]:
+                await self.send_text_message(f"AI: {results['ai_response']}")
+
+            # Send TTS audio if available
+            if results["tts_audio_base64"]:
+                tts_msg = TTSAudioSerializer.serialize(
+                    audio_base64=results["tts_audio_base64"], complete=True
+                )
+                await self.send(text_data=json.dumps(tts_msg))
+
+                audio_size = len(results["tts_audio"])
+                base64_size = len(results["tts_audio_base64"])
+                print(f"📤 TTS sent: {audio_size} bytes → {base64_size} base64 chars")
+
+        except Exception as e:
+            print(f"\n❌ ERROR in audio processing pipeline: {e}")
+            import traceback
+
+            traceback.print_exc()
+            await self.send_text_message("AI Status: Error processing audio")
+
+        finally:
+            print("\n" + "=" * 60)
+            print("🎙️ TURN COMPLETE")
+            print("=" * 60 + "\n")
+
+    async def send_text_message(self, message):
+        """Send text message to client"""
+        response = AIResponseSerializer.serialize(message)
+        await self.send(text_data=json.dumps(response))
+
+    async def disconnect(self, close_code):
+        """Handle WebSocket disconnection"""
+        print(f"❌ WebSocket Disconnected: {self.channel_name} (code: {close_code})")
+
+        # Cancel VAD task if running
+        if self.vad_task and not self.vad_task.done():
+            self.vad_task.cancel()
+            print("🛑 Cancelled VAD monitoring task")
+
+        await self.channel_layer.group_discard(self.room_group_name, self.channel_name)

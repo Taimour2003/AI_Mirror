@@ -161,8 +161,21 @@ export default function VoiceCallDisplay({
         const state = pcRef.current?.connectionState;
         console.log("🔄 Connection state:", state);
         setConnectionStatus(
-          state === "connected" ? "Connected" : state || "Connecting...",
+          state === "connected"
+            ? "Connected"
+            : state === "failed"
+              ? "Reconnecting..."
+              : state || "Connecting...",
         );
+
+        // Auto-reconnect ONLY on permanent ICE failure
+        // "disconnected" is transient and can self-recover — do NOT reconnect on it
+        if (state === "failed") {
+          console.log("🔄 ICE connection permanently failed, closing WS to trigger reconnect");
+          if (signallingWsRef.current?.readyState === WebSocket.OPEN) {
+            signallingWsRef.current.close();
+          }
+        }
       };
 
       // Setup signalling WebSocket
@@ -305,6 +318,12 @@ export default function VoiceCallDisplay({
               confidence: msg.confidence,
               features: msg.features,
             });
+          } else if (msg.type === "track_ended") {
+            console.log("🎤 Audio track ended on server, reconnecting...");
+            // Close WebSocket to trigger reconnection with fresh peer connection
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.close();
+            }
           } else if (msg.type === "error") {
             console.error("❌ Error from backend:", msg.message);
             setIsProcessing(false);
@@ -340,6 +359,11 @@ export default function VoiceCallDisplay({
           reconnectTimeoutRef.current = setTimeout(() => {
             if (isMounted && mediaStreamRef.current) {
               console.log("🔄 Attempting to reconnect...");
+              // Clean up old peer connection before reconnect
+              if (pcRef.current) {
+                pcRef.current.close();
+                pcRef.current = null;
+              }
               setupWebRTCConnection(mediaStreamRef.current);
             }
           }, delay);

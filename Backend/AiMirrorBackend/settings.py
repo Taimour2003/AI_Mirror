@@ -45,7 +45,11 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",  #
     "corsheaders",  # django-cors-headers
     "channels",
-    "api",
+    # Core feature apps (modular architecture)
+    "common",  # Shared utilities and services
+    "voiceProcessing",  # Voice call processing (STT, LLM, TTS)
+    "videoProcessing",  # Video call processing (WebRTC, sentiment analysis)
+    "textProcessing",  # Text chat and emotion detection
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -174,6 +178,7 @@ REST_FRAMEWORK = {
 }
 
 # OpenRouter API Configuration
-OPENROUTER_API_KEY = (
-    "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"
+OPENROUTER_API_KEY = env(
+    "OPENROUTER_API_KEY",
+    default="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",
 )
