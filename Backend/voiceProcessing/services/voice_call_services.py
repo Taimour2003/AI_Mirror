@@ -1,52 +1,48 @@
-"""
-Services for voice call processing.
-Contains business logic for STT, LLM, TTS, and emotion analysis.
-"""
+# Services for voice call processing.
+# Contains business logic for STT, LLM, TTS, and emotion analysis.
+
 
 import asyncio
 import base64
-import aiohttp
 import re
 from typing import List, Dict, Optional, Any
-from openai import OpenAI
+from openai import OpenAI, AsyncOpenAI
 from django.conf import settings
 
 from common.services.audio_emotion_analyzer import get_audio_emotion_analyzer
-from common.utils.prompts import VOICE_CALL_SYSTEM_PROMPT, STT_CONTEXT_PROMPT
+from common.utils.prompts import (
+    VOICE_CALL_SYSTEM_PROMPT,
+    STT_CONTEXT_PROMPT,
+    FUSED_EMOTION_PROMPTS,
+)
 from common.utils.logging_config import consumer_logger as logger
-from voiceProcessing.utils.voice_call_utils import (
+from VoiceProcessing.utils.voice_call_utils import (
     AudioProcessor,
     TranscriptCleaner,
     ConversationManager,
 )
-from voiceProcessing.validators.voice_call_validators import (
+from VoiceProcessing.validators.voice_call_validators import (
     AudioValidator,
     TranscriptValidator,
 )
+from EmotionFusion.services.text_emotion_service import analyze_text_emotion
+from EmotionFusion.services.emotion_fusion_service import get_emotion_fusion_service
 
 
 class SpeechToTextService:
-    """Service for Speech-to-Text conversion using OpenAI Whisper"""
+    # """Service for Speech-to-Text conversion using OpenAI Whisper"""
 
     def __init__(self, client: OpenAI):
-        """
-        Initialize STT service
+        # Initialize STT service
+        # Args:
+        # Client: OpenAI client instance
 
-        Args:
-            client: OpenAI client instance
-        """
         self.client = client
 
     async def transcribe_audio(self, audio_chunks: List[bytes]) -> str:
-        """
-        Convert speech to text using Whisper API
-
-        Args:
-            audio_chunks: List of audio byte chunks
-
-        Returns:
-            Transcribed text or error placeholder
-        """
+        # Convert speech to text using Whisper API
+        # Args:audio_chunks: List of audio byte chunks
+        # Returns:Transcribed text or error placeholder
         # Validate audio chunks
         is_valid, error = AudioValidator.validate_audio_chunks(audio_chunks)
         if not is_valid:
@@ -113,28 +109,22 @@ class SpeechToTextService:
 
 
 class LLMService:
-    """Service for LLM-based response generation using OpenRouter API"""
+    # """Service for LLM-based response generation using OpenRouter API (OpenAI SDK)"""
 
     def __init__(self):
-        """
-        Initialize LLM service with OpenRouter configuration
-        """
-        self.api_key = settings.OPENROUTER_API_KEY
-        self.model = "deepseek/deepseek-r1"  # Using DeepSeek R1 via OpenRouter
+        # Initialize async OpenAI client pointed at OpenRouter
+        self.model = "deepseek/deepseek-r1"
+        self.client = AsyncOpenAI(
+            api_key=settings.OPENROUTER_API_KEY,
+            base_url="https://openrouter.ai/api/v1",
+        )
 
     async def generate_response(
-        self, transcript: str, conversation_history: List[Dict[str, str]]
+        self,
+        transcript: str,
+        conversation_history: List[Dict[str, str]],
+        emotion: str = "neutral",
     ) -> str:
-        """
-        Generate AI response using OpenRouter API
-
-        Args:
-            transcript: User's transcript
-            conversation_history: Conversation history
-
-        Returns:
-            AI response text
-        """
         # Validate transcript
         is_valid, error = TranscriptValidator.validate_transcript(transcript)
         if not is_valid:
@@ -149,64 +139,41 @@ class LLMService:
             conversation_history, max_messages=10
         )
 
-        # Prepare messages for LLM
-        messages = ConversationManager.get_messages_for_llm(
-            VOICE_CALL_SYSTEM_PROMPT, trimmed_history
+        # Build emotion-aware system prompt
+        system_content = FUSED_EMOTION_PROMPTS.get(
+            emotion, FUSED_EMOTION_PROMPTS["neutral"]
         )
+        messages = [{"role": "system", "content": system_content}] + trimmed_history
 
         try:
-            print("🔄 Calling OpenRouter API (DeepSeek R1)...")
-            print(f"📝 API Key: {self.api_key[:20]}..." if self.api_key else "⚠️  NO API KEY!")
+            print("🔄 Calling OpenRouter API via OpenAI SDK (DeepSeek R1)...")
             print(f"📨 Sending {len(messages)} messages to API")
 
-            async with aiohttp.ClientSession() as session:
-                payload = {
-                    "model": self.model,
-                    "messages": messages,
-                    "temperature": 0.7,
-                    "max_tokens": 150,
-                }
-
-                headers = {
-                    "Authorization": f"Bearer {self.api_key}",
-                    "Content-Type": "application/json",
+            response = await self.client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                temperature=0.7,
+                max_tokens=150,
+                extra_headers={
+                    "HTTP-Referer": "https://ai-mirror.app",
                     "X-Title": "AI-Mirror-Voice-Call",
-                }
+                },
+            )
 
-                async with session.post(
-                    "https://openrouter.ai/api/v1/chat/completions",
-                    headers=headers,
-                    json=payload,
-                    timeout=aiohttp.ClientTimeout(total=15),
-                ) as response:
-                    print(f"📡 OpenRouter Response Status: {response.status}")
-                    
-                    if response.status == 200:
-                        data = await response.json()
-                        print(f"✅ API Response received: {data}")
-                        ai_text = data["choices"][0]["message"]["content"]
+            ai_text = response.choices[0].message.content
 
-                        # Strip DeepSeek R1 <think>...</think> reasoning tags
-                        ai_text = re.sub(
-                            r"<think>.*?</think>", "", ai_text, flags=re.DOTALL
-                        ).strip()
+            # Strip DeepSeek R1 <think>...</think> reasoning tags
+            ai_text = re.sub(
+                r"<think>.*?</think>", "", ai_text, flags=re.DOTALL
+            ).strip()
 
-                        print(f"🎉 FINAL AI RESPONSE: '{ai_text}'")
-                        logger.info(f"AI RESPONSE: '{ai_text}'")
+            print(f"🎉 FINAL AI RESPONSE: '{ai_text}'")
+            logger.info(f"AI RESPONSE: '{ai_text}'")
 
-                        # Add assistant response to history
-                        ConversationManager.add_message(
-                            conversation_history, "assistant", ai_text
-                        )
+            # Add assistant response to history
+            ConversationManager.add_message(conversation_history, "assistant", ai_text)
 
-                        return ai_text
-                    else:
-                        error_text = await response.text()
-                        print(f"❌ OpenRouter API ERROR {response.status}: {error_text}")
-                        logger.error(
-                            f"OpenRouter API error {response.status}: {error_text}"
-                        )
-                        return "I'm having trouble thinking right now. Could you repeat that?"
+            return ai_text
 
         except asyncio.TimeoutError:
             logger.error("OpenRouter API timeout")
@@ -358,9 +325,13 @@ class VoiceCallPipelineService:
         self.llm_service = LLMService()  # Uses OpenRouter internally
         self.tts_service = TextToSpeechService(self.openai_client)
         self.emotion_service = VoiceEmotionService()
+        self.fusion_service = get_emotion_fusion_service()
 
     async def process_audio_pipeline(
-        self, audio_chunks: List[bytes], conversation_history: List[Dict[str, str]]
+        self,
+        audio_chunks: List[bytes],
+        conversation_history: List[Dict[str, str]],
+        face_emotion: Optional[Dict] = None,
     ) -> Dict[str, Any]:
         """
         Process audio through complete pipeline
@@ -368,13 +339,18 @@ class VoiceCallPipelineService:
         Args:
             audio_chunks: List of audio byte chunks
             conversation_history: Conversation history
+            face_emotion: Latest face emotion from camera (optional).
+                          Format: {"emotion": "sad", "confidence": 82.5}
 
         Returns:
-            Dictionary containing results from each step
+            Dictionary containing results from each step, including
+            'fusion_result' with the single fused emotion.
         """
         results = {
             "transcript": None,
             "voice_emotion": None,
+            "text_emotion": None,
+            "fusion_result": None,
             "ai_response": None,
             "tts_audio": None,
             "tts_audio_base64": None,
@@ -394,30 +370,58 @@ class VoiceCallPipelineService:
 
             print(f"\n✅ TRANSCRIPT READY: '{transcript}'")
 
-            # Step 1.5: Voice Emotion Analysis
+            # Step 1.5: Voice Emotion Analysis (acoustic features)
             print("\n📍 STEP 1.5: Voice Emotion Analysis")
             print("-" * 40)
             voice_emotion = await self.emotion_service.analyze_emotion(audio_chunks)
             results["voice_emotion"] = voice_emotion
 
             if voice_emotion:
-                print(f"\n✅ VOICE EMOTION DETECTED")
                 print(
-                    f"   Emotion: {voice_emotion['emotion']} "
+                    f"\n✅ VOICE EMOTION: {voice_emotion['emotion']} "
                     f"(confidence: {voice_emotion['confidence']:.2%})"
                 )
 
-            # Step 2: LLM Response
-            print("\n📍 STEP 2: Generate AI Response (OpenRouter - DeepSeek R1)")
+            # Step 1.75: Text Emotion Analysis (RoBERTa GoEmotions)
+            print("\n📍 STEP 1.75: Text Emotion Analysis (RoBERTa)")
+            print("-" * 40)
+            try:
+                text_emotion = await asyncio.to_thread(analyze_text_emotion, transcript)
+                results["text_emotion"] = text_emotion
+                print(
+                    f"\n✅ TEXT EMOTION: {text_emotion.get('emotion', 'N/A')} "
+                    f"(confidence: {text_emotion.get('confidence', 0):.2%})"
+                )
+            except Exception as e:
+                print(f"⚠️  Text emotion analysis skipped: {e}")
+                results["text_emotion"] = None
+
+            # Step 2: Multi-Modal Emotion Fusion
+            print("\n📍 STEP 2: Emotion Fusion (Face + Voice + Text)")
+            print("-" * 40)
+            fusion_result = self.fusion_service.fuse(
+                face_emotion=face_emotion,
+                voice_emotion=voice_emotion,
+                text_emotion=results["text_emotion"],
+            )
+            results["fusion_result"] = fusion_result
+            fused_emotion = fusion_result["emotion"]
+            print(
+                f"\n✅ FUSED EMOTION: {fused_emotion} ({fusion_result['confidence']:.2%}) "
+                f"from modalities={fusion_result['modalities_used']}"
+            )
+
+            # Step 3: LLM Response (emotion-aware prompt using fused emotion)
+            print("\n📍 STEP 3: Generate AI Response (OpenRouter - DeepSeek R1)")
             print("-" * 40)
             ai_response = await self.llm_service.generate_response(
-                transcript, conversation_history
+                transcript, conversation_history, emotion=fused_emotion
             )
             results["ai_response"] = ai_response
             print(f"\n✅ AI RESPONSE READY: '{ai_response}'")
 
-            # Step 3: Text-to-Speech
-            print("\n📍 STEP 3: Text-to-Speech (OpenAI TTS API)")
+            # Step 4: Text-to-Speech
+            print("\n📍 STEP 4: Text-to-Speech (OpenAI TTS API)")
             print("-" * 40)
             tts_audio = await self.tts_service.synthesize_speech(ai_response)
 

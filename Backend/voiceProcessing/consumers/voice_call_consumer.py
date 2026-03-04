@@ -1,8 +1,3 @@
-"""
-WebSocket consumer for voice call processing.
-Handles audio streaming, STT, LLM, and TTS pipeline for voice conversations.
-"""
-
 from typing import List, Optional, Dict
 import json
 import asyncio
@@ -13,30 +8,32 @@ from common.utils.constants import VAD_SILENCE_THRESHOLD_SECONDS
 from common.utils.logging_config import consumer_logger as logger
 
 # Import services
-from voiceProcessing.services.voice_call_services import VoiceCallPipelineService
+from VoiceProcessing.services.voice_call_services import VoiceCallPipelineService
+from EmotionFusion.services.emotion_fusion_service import get_emotion_fusion_service
 
 # Import serializers
-from voiceProcessing.serializers.voice_call_serializers import (
+from VoiceProcessing.serializers.voice_call_serializers import (
     AudioDataSerializer,
     VideoFrameSerializer,
     TranscriptSerializer,
     VoiceEmotionSerializer,
+    FusedEmotionSerializer,
     AudioReceivedSerializer,
     TTSAudioSerializer,
     AIResponseSerializer,
 )
 
 # Import validators
-from voiceProcessing.validators.voice_call_validators import MessageValidator
+from VoiceProcessing.validators.voice_call_validators import MessageValidator
 
 # Import utils
-from voiceProcessing.utils.voice_call_utils import (
+from VoiceProcessing.utils.voice_call_utils import (
     BufferManager,
     TimingUtils,
 )
 
 # Import permissions
-from voiceProcessing.permissions.voice_call_permissions import (
+from VoiceProcessing.permissions.voice_call_permissions import (
     VoiceCallPermission,
     VoiceCallSecurityValidator,
 )
@@ -67,8 +64,14 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
         self.last_audio_time: Optional[float] = None
         self.vad_task: Optional[asyncio.Task] = None
 
+        # Most recent face emotion from EmotionConsumer → channel layer
+        self.face_emotion: Optional[Dict] = None
+
         # Initialize pipeline service
         self.pipeline_service = VoiceCallPipelineService()
+
+        # Shared emotion fusion service
+        self.fusion_service = get_emotion_fusion_service()
 
         logger.info("VoiceCallConsumer instance created")
 
@@ -95,6 +98,8 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
 
         self.room_group_name = f"chat_{self.room_name}"
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
+        # Subscribe to face emotion broadcasts from EmotionConsumer
+        await self.channel_layer.group_add("global_emotions", self.channel_name)
         await self.accept()
 
         logger.info(
@@ -151,7 +156,6 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
 
     async def _handle_audio_data(self, validated_data: Dict) -> None:
         
-
         audio_base64 = validated_data["audio"]
         timestamp = validated_data["timestamp"]
 
@@ -242,9 +246,9 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
             print("✅ VAD monitoring restarted for next utterance")
 
         try:
-            # Process through pipeline service
+            # Process through pipeline service (passes face_emotion for internal fusion)
             results = await self.pipeline_service.process_audio_pipeline(
-                audio_chunks, self.conversation_history
+                audio_chunks, self.conversation_history, face_emotion=self.face_emotion
             )
 
             # Send transcript to client if available
@@ -266,6 +270,32 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
                 )
                 await self.send(text_data=json.dumps(emotion_msg))
                 print(f"   ✓ Voice emotion sent to frontend")
+
+            # ── Fuse voice + text + face emotions ────────────────────────────
+            # Pipeline returns fusion_result when face_emotion was passed in.
+            # Fallback: compute fusion here if pipeline didn't return it.
+            fusion_result = results.get("fusion_result") or self.fusion_service.fuse(
+                face_emotion=self.face_emotion,
+                voice_emotion=results.get("voice_emotion"),
+                text_emotion=results.get("text_emotion"),
+            )
+            fused_emotion = fusion_result["emotion"]
+            print(
+                f"   🔀 Fused emotion: {fused_emotion} ({fusion_result['confidence']:.2%}) "
+                f"from {fusion_result['modalities_used']}"
+            )
+
+            # Send fused emotion to frontend
+            fused_msg = FusedEmotionSerializer.serialize(
+                emotion=fused_emotion,
+                confidence=fusion_result["confidence"],
+                scores=fusion_result["scores"],
+                modalities_used=fusion_result["modalities_used"],
+                modality_emotions=fusion_result["modality_emotions"],
+                timestamp=asyncio.get_running_loop().time(),
+            )
+            await self.send(text_data=json.dumps(fused_msg))
+            print(f"   ✓ Fused emotion sent to frontend")
 
             # Send AI response text if available
             if results["ai_response"]:
@@ -309,3 +339,15 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
             print("🛑 Cancelled VAD monitoring task")
 
         await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
+        await self.channel_layer.group_discard("global_emotions", self.channel_name)
+
+    async def emotion_update(self, event: dict) -> None:
+        """
+        Channel layer handler: receives face emotion broadcasts from EmotionConsumer.
+        Updates self.face_emotion so the next turn's fusion includes the latest face signal.
+        """
+        self.face_emotion = {
+            "emotion": event["emotion"],
+            "confidence": event["confidence"],  # 0-100 scale; fusion service normalizes
+        }
+        logger.debug(f"👤 Face emotion updated in voice call: {self.face_emotion}")

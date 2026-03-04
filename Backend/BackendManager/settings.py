@@ -47,9 +47,10 @@ INSTALLED_APPS = [
     "channels",
     # Core feature apps (modular architecture)
     "common",  # Shared utilities and services
-    "voiceProcessing",  # Voice call processing (STT, LLM, TTS)
-    "videoProcessing",  # Video call processing (WebRTC, sentiment analysis)
-    "textProcessing",  # Text chat and emotion detection
+    "EmotionFusion",  # Multi-modal emotion fusion (face + voice + text)
+    "VoiceProcessing",  # Voice call processing (STT, LLM, TTS)
+    "VideoProcessing",  # Video call processing (WebRTC, sentiment analysis)
+    "TextProcessing",  # Text chat and emotion detection
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -69,7 +70,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
-ROOT_URLCONF = "AiMirrorBackend.urls"
+ROOT_URLCONF = "BackendManager.urls"
 
 TEMPLATES = [
     {
@@ -86,8 +87,8 @@ TEMPLATES = [
     },
 ]
 
-WSGI_APPLICATION = "AiMirrorBackend.wsgi.application"
-ASGI_APPLICATION = "AiMirrorBackend.asgi.application"
+WSGI_APPLICATION = "BackendManager.wsgi.application"
+ASGI_APPLICATION = "BackendManager.asgi.application"
 
 # Channels configuration
 CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
@@ -180,5 +181,5 @@ REST_FRAMEWORK = {
 # OpenRouter API Configuration
 OPENROUTER_API_KEY = env(
     "OPENROUTER_API_KEY",
-    default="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",
+    default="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",
 )

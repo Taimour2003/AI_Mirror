@@ -13,7 +13,7 @@ from channels.auth import AuthMiddlewareStack
 from channels.routing import ProtocolTypeRouter, URLRouter
 from . import routing
 
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'AiMirrorBackend.settings')
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'BackendManager.settings')
 
 # Initialize Django's ASGI application
 django_asgi_app = get_asgi_application()

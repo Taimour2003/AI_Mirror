@@ -170,6 +170,43 @@ class TTSAudioSerializer:
         }
 
 
+class FusedEmotionSerializer:
+    """Serializer for outgoing fused emotion messages (multi-modal fusion result)"""
+
+    @staticmethod
+    def serialize(
+        emotion: str,
+        confidence: float,
+        scores: Dict[str, float],
+        modalities_used: list,
+        modality_emotions: Dict[str, str],
+        timestamp: float,
+    ) -> Dict[str, Any]:
+        """
+        Serialize fused emotion data for sending to client.
+
+        Args:
+            emotion: Winning fused emotion label (one of 7 common emotions)
+            confidence: Fused confidence score (0.0–1.0)
+            scores: Score for each of the 7 common emotions
+            modalities_used: Which modalities contributed (e.g. ["face", "voice"])
+            modality_emotions: Per-modality mapped emotion (e.g. {"face": "sad"})
+            timestamp: Message timestamp
+
+        Returns:
+            Serialized message dictionary
+        """
+        return {
+            "type": "fused_emotion",
+            "emotion": emotion,
+            "confidence": confidence,
+            "scores": scores,
+            "modalities_used": modalities_used,
+            "modality_emotions": modality_emotions,
+            "timestamp": timestamp,
+        }
+
+
 class AIResponseSerializer:
     """Serializer for AI response text messages"""
 

@@ -34,6 +34,7 @@ export default function VoiceCallDisplay({
     emotion: string;
     confidence: number;
   } | null>(null);
+  const [isFusedEmotion, setIsFusedEmotion] = useState<boolean>(false);
   const [voiceEmotion, setVoiceEmotion] = useState<{
     emotion: string;
     confidence: number;
@@ -171,7 +172,9 @@ export default function VoiceCallDisplay({
         // Auto-reconnect ONLY on permanent ICE failure
         // "disconnected" is transient and can self-recover — do NOT reconnect on it
         if (state === "failed") {
-          console.log("🔄 ICE connection permanently failed, closing WS to trigger reconnect");
+          console.log(
+            "🔄 ICE connection permanently failed, closing WS to trigger reconnect",
+          );
           if (signallingWsRef.current?.readyState === WebSocket.OPEN) {
             signallingWsRef.current.close();
           }
@@ -216,6 +219,7 @@ export default function VoiceCallDisplay({
 
       ws.onmessage = async (evt) => {
         const msg = JSON.parse(evt.data);
+        console.log("Message=", msg);
 
         try {
           if (msg.type === "answer") {
@@ -263,12 +267,13 @@ export default function VoiceCallDisplay({
             });
             setTranscript(msg.text);
 
-            // Update sentiment if available
+            // Update sentiment if available (text-only fallback)
             if (msg.sentiment && !msg.sentiment.error) {
               setSentiment({
                 emotion: msg.sentiment.emotion,
                 confidence: msg.sentiment.confidence,
               });
+              setIsFusedEmotion(false);
             }
 
             // Handle AI response with text-to-speech
@@ -318,6 +323,66 @@ export default function VoiceCallDisplay({
               confidence: msg.confidence,
               features: msg.features,
             });
+          } else if (msg.type === "ai_response") {
+            // Backend sends AI response as a separate message with "message" field
+            const aiText = msg.message?.startsWith("AI: ")
+              ? msg.message.slice(4)
+              : msg.message;
+            console.log("🤖 AI Response (separate message):", aiText);
+            if (
+              aiText &&
+              aiText !== "AI Status: Connected. Please speak to me!"
+            ) {
+              setAiResponse(aiText);
+              setIsAISpeaking(true);
+
+              const utterance = new SpeechSynthesisUtterance(aiText);
+              utterance.rate = 0.9;
+              utterance.pitch = 1.0;
+              utterance.volume = 1.0;
+              utterance.onend = () => setIsAISpeaking(false);
+              utterance.onerror = () => setIsAISpeaking(false);
+              window.speechSynthesis.speak(utterance);
+            }
+          } else if (msg.type === "tts_audio") {
+            // Backend TTS audio — play it directly instead of browser TTS
+            console.log("🔊 TTS audio received from backend, playing...");
+            try {
+              const audioData = atob(msg.audio);
+              const audioArray = new Uint8Array(audioData.length);
+              for (let i = 0; i < audioData.length; i++) {
+                audioArray[i] = audioData.charCodeAt(i);
+              }
+              const blob = new Blob([audioArray], { type: "audio/mp3" });
+              const url = URL.createObjectURL(blob);
+              const audio = new Audio(url);
+              setIsAISpeaking(true);
+              audio.onended = () => {
+                setIsAISpeaking(false);
+                URL.revokeObjectURL(url);
+              };
+              audio.onerror = () => {
+                setIsAISpeaking(false);
+                URL.revokeObjectURL(url);
+              };
+              audio.play();
+            } catch (e) {
+              console.error("❌ Failed to play TTS audio:", e);
+            }
+          } else if (msg.type === "fused_emotion") {
+            console.log(
+              "🔀 Fused emotion:",
+              msg.emotion,
+              `(${(msg.confidence * 100).toFixed(1)}%)`,
+              "from",
+              msg.modalities_used,
+            );
+            // Update sentiment display with fused emotion (face + voice + text)
+            setSentiment({
+              emotion: msg.emotion,
+              confidence: msg.confidence,
+            });
+            setIsFusedEmotion(true);
           } else if (msg.type === "track_ended") {
             console.log("🎤 Audio track ended on server, reconnecting...");
             // Close WebSocket to trigger reconnection with fresh peer connection
@@ -413,6 +478,7 @@ export default function VoiceCallDisplay({
         clearTimeout(reconnectTimeoutRef.current);
       }
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const toggleMute = () => {
@@ -646,7 +712,7 @@ export default function VoiceCallDisplay({
                 {sentiment && (
                   <div className="mt-3 pt-3 border-t border-neutral-200">
                     <p className="text-xs text-neutral-500 mb-2">
-                      🎭 Sentiment Analysis (RoBERTa)
+                      {isFusedEmotion ? "🔀 Fused Emotion (Face + Voice + Text)" : "🎭 Sentiment Analysis (RoBERTa)"}
                     </p>
                     <div className="flex items-center gap-3">
                       <span

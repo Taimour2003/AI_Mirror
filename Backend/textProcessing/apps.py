@@ -12,5 +12,5 @@ class TextConfig(AppConfig):
     """
 
     default_auto_field = "django.db.models.BigAutoField"
-    name = "textProcessing"
+    name = "TextProcessing"
     verbose_name = "Text Processing"

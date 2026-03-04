@@ -38,6 +38,7 @@ export default function VideoDisplay({
     emotion: string;
     confidence: number;
   } | null>(null);
+  const [isFusedEmotion, setIsFusedEmotion] = useState<boolean>(false);
   const [aiResponse, setAiResponse] = useState<string>("");
   const [voiceEmotion, setVoiceEmotion] = useState<{
     emotion: string;
@@ -351,11 +352,19 @@ export default function VideoDisplay({
               console.log("🤖 AI Response:", msg.ai_response);
               setIsProcessing(false);
               setTranscript(msg.text);
-              if (msg.sentiment && !msg.sentiment.error) {
+              // Prefer fused emotion (face+voice+text) if available, else fall back to text-only sentiment
+              if (msg.fused_emotion && msg.sentiment && !msg.sentiment.error) {
+                setSentiment({
+                  emotion: msg.fused_emotion,
+                  confidence: msg.sentiment.confidence,
+                });
+                setIsFusedEmotion(true);
+              } else if (msg.sentiment && !msg.sentiment.error) {
                 setSentiment({
                   emotion: msg.sentiment.emotion,
                   confidence: msg.sentiment.confidence,
                 });
+                setIsFusedEmotion(false);
               }
 
               // Handle AI response with text-to-speech
@@ -392,6 +401,20 @@ export default function VideoDisplay({
                 confidence: msg.confidence,
                 features: msg.features,
               });
+            } else if (msg.type === "fused_emotion") {
+              // Received multi-modal fused emotion (face + voice + text)
+              console.log(
+                "🔀 Fused emotion:",
+                msg.emotion,
+                `(${(msg.confidence * 100).toFixed(1)}%)`,
+                "from",
+                msg.modalities_used,
+              );
+              setSentiment({
+                emotion: msg.emotion,
+                confidence: msg.confidence,
+              });
+              setIsFusedEmotion(true);
             } else if (msg.type === "error") {
               // Handle error messages
               console.error("❌ Backend error:", msg.message);
@@ -945,7 +968,7 @@ export default function VideoDisplay({
                 {sentiment && (
                   <div className="mt-4 p-3 bg-black/30 rounded-lg border border-green-400/30">
                     <p className="text-xs text-green-300 font-semibold mb-2">
-                      🎭 Sentiment Analysis (RoBERTa Model)
+                      {isFusedEmotion ? "🔀 Fused Emotion (Face + Voice + Text)" : "🎭 Sentiment Analysis (RoBERTa Model)"}
                     </p>
                     <div className="flex items-center gap-3">
                       <span

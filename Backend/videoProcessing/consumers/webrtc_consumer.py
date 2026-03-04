@@ -23,18 +23,18 @@ import av
 import numpy as np
 import tempfile
 import os
-from transformers import AutoTokenizer, AutoModelForSequenceClassification
-import torch
-import aiohttp
+from openai import AsyncOpenAI
 from django.conf import settings
 
 from common.services.audio_emotion_analyzer import get_audio_emotion_analyzer
 from common.utils.prompts import (
-    VIDEO_CALL_EMOTION_PROMPTS,
+    FUSED_EMOTION_PROMPTS,
     VIDEO_CALL_DEFAULT_RESPONSE,
     VIDEO_CALL_TIMEOUT_RESPONSE,
     VIDEO_CALL_ERROR_RESPONSE,
 )
+from EmotionFusion.services.emotion_fusion_service import get_emotion_fusion_service
+from EmotionFusion.services.text_emotion_service import analyze_text_emotion
 from common.utils.constants import (
     WEBRTC_SILENCE_THRESHOLD_SECONDS,
     WEBRTC_SILENCE_CHECK_INTERVAL_MS,
@@ -44,119 +44,9 @@ from common.utils.constants import (
 from common.utils.logging_config import webrtc_logger as logger
 
 
-# Sentiment Model Singleton
-class SentimentModelLoader:
-    """Lazy-loaded singleton for RoBERTa sentiment model."""
-
-    _tokenizer: Optional[AutoTokenizer] = None
-    _model: Optional[AutoModelForSequenceClassification] = None
-    _load_attempted: bool = False
-
-    @classmethod
-    def get_tokenizer(cls) -> Optional[AutoTokenizer]:
-        """Get or load tokenizer."""
-        cls._ensure_loaded()
-        return cls._tokenizer
-
-    @classmethod
-    def get_model(cls) -> Optional[AutoModelForSequenceClassification]:
-        """Get or load model."""
-        cls._ensure_loaded()
-        return cls._model
-
-    @classmethod
-    def _ensure_loaded(cls) -> None:
-        """Load model and tokenizer if not already loaded."""
-        if cls._load_attempted:
-            return
-
-        cls._load_attempted = True
-        try:
-            cls._tokenizer = AutoTokenizer.from_pretrained("chrafay/my-roberta-model")
-            cls._model = AutoModelForSequenceClassification.from_pretrained(
-                "chrafay/my-roberta-model"
-            )
-            cls._model.eval()  # Set to evaluation mode
-            logger.info("RoBERTa sentiment model loaded successfully")
-        except Exception as e:
-            logger.error(f"Failed to load RoBERTa model: {e}", exc_info=True)
-
-
-# GoEmotions label mapping (28 emotions)
-GOEMOTIONS_LABELS = {
-    0: "admiration",
-    1: "amusement",
-    2: "anger",
-    3: "annoyance",
-    4: "approval",
-    5: "caring",
-    6: "confusion",
-    7: "curiosity",
-    8: "desire",
-    9: "disappointment",
-    10: "disapproval",
-    11: "disgust",
-    12: "embarrassment",
-    13: "excitement",
-    14: "fear",
-    15: "gratitude",
-    16: "grief",
-    17: "joy",
-    18: "love",
-    19: "nervousness",
-    20: "optimism",
-    21: "pride",
-    22: "realization",
-    23: "relief",
-    24: "remorse",
-    25: "sadness",
-    26: "surprise",
-    27: "neutral",
-}
-
-
-def analyze_sentiment(text: str) -> Dict:
-    """
-    Analyze sentiment of text using RoBERTa model.
-
-    Args:
-        text: Input text to analyze
-
-    Returns:
-        Dictionary with emotion, confidence, and class_id
-    """
-    tokenizer = SentimentModelLoader.get_tokenizer()
-    sentiment_model = SentimentModelLoader.get_model()
-
-    if not tokenizer or not sentiment_model:
-        return {"error": "Model not loaded"}
-
-    try:
-        # Tokenize input
-        inputs = tokenizer(
-            text, return_tensors="pt", truncation=True, max_length=512, padding=True
-        )
-
-        # Get prediction
-        with torch.no_grad():
-            outputs = sentiment_model(**inputs)
-            logits = outputs.logits
-            probabilities = torch.nn.functional.softmax(logits, dim=-1)
-            predicted_class = torch.argmax(probabilities, dim=-1).item()
-            confidence = probabilities[0][predicted_class].item()
-
-        emotion_label = GOEMOTIONS_LABELS.get(
-            predicted_class, f"unknown_{predicted_class}"
-        )
-
-        return {
-            "emotion": emotion_label,
-            "confidence": round(confidence * 100, 2),
-            "class_id": predicted_class,
-        }
-    except Exception as e:
-        logger.error(f"❌ Sentiment analysis error: {e}")
-        return {"error": str(e)}
+# NOTE: SentimentModelLoader, GOEMOTIONS_LABELS and analyze_sentiment have been
+# moved to EmotionFusion/services/text_emotion_service.py.
+# Use analyze_text_emotion() imported above.
 
 
 async def generate_ai_response(user_text: str, emotion: str) -> str:
@@ -171,57 +61,46 @@ async def generate_ai_response(user_text: str, emotion: str) -> str:
         AI-generated response text
     """
     try:
-        API_KEY = settings.OPENROUTER_API_KEY
-
-        # Get emotion-aware system prompt
-        system_prompt = VIDEO_CALL_EMOTION_PROMPTS.get(
-            emotion, VIDEO_CALL_EMOTION_PROMPTS["neutral"]
+        # Get fused-emotion-aware system prompt (uses 7 common emotions)
+        system_prompt = FUSED_EMOTION_PROMPTS.get(
+            emotion, FUSED_EMOTION_PROMPTS["neutral"]
         )
 
         logger.info(f"Generating AI response for emotion: {emotion}")
 
-        async with aiohttp.ClientSession() as session:
-            payload = {
-                "model": "deepseek/deepseek-r1",
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_text},
-                ],
-            }
+        client = AsyncOpenAI(
+            api_key=settings.OPENROUTER_API_KEY,
+            base_url="https://openrouter.ai/api/v1",
+        )
 
-            headers = {
-                "Authorization": f"Bearer {API_KEY}",
-                "Content-Type": "application/json",
+        response = await client.chat.completions.create(
+            model="deepseek/deepseek-r1",
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_text},
+            ],
+            max_tokens=150,
+            temperature=0.7,
+            extra_headers={
+                "HTTP-Referer": "https://ai-mirror.app",
                 "X-Title": "AI-Mirror-App",
-            }
+            },
+        )
 
-            async with session.post(
-                "https://openrouter.ai/api/v1/chat/completions",
-                headers=headers,
-                json=payload,
-                timeout=aiohttp.ClientTimeout(total=10),
-            ) as response:
-                if response.status == 200:
-                    data = await response.json()
-                    ai_text = data["choices"][0]["message"]["content"]
-                    # Strip DeepSeek R1 <think>...</think> reasoning tags
-                    ai_text = re.sub(
-                        r"<think>.*?</think>", "", ai_text, flags=re.DOTALL
-                    ).strip()
-                    logger.info(f"AI RESPONSE: '{ai_text}'")
-                    return ai_text
-                else:
-                    error_text = await response.text()
-                    logger.error(
-                        f"OpenRouter API error {response.status}: {error_text}"
-                    )
-                    return VIDEO_CALL_DEFAULT_RESPONSE
+        ai_text = response.choices[0].message.content
+        # Strip DeepSeek R1 <think>...</think> reasoning tags
+        ai_text = re.sub(r"<think>.*?</think>", "", ai_text, flags=re.DOTALL).strip()
+        logger.info(f"AI RESPONSE: '{ai_text}'")
+        print(f"🎉 AI RESPONSE: '{ai_text}'")
+        return ai_text
 
     except asyncio.TimeoutError:
         logger.error("OpenRouter API timeout")
+        print("❌❌❌ OpenRouter API TIMED OUT")
         return VIDEO_CALL_TIMEOUT_RESPONSE
     except Exception as e:
         logger.error(f"AI response error: {type(e).__name__} - {e}", exc_info=True)
+        print(f"❌❌❌ OpenRouter API EXCEPTION: {type(e).__name__} - {e}")
         return VIDEO_CALL_ERROR_RESPONSE
 
 
@@ -332,7 +211,9 @@ class AudioProcessor(MediaStreamTrack):
                 }
 
                 # Step 1: Save to temporary WAV file
-                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp_file:
+                with tempfile.NamedTemporaryFile(
+                    suffix=".wav", delete=False
+                ) as tmp_file:
                     tmp_path = tmp_file.name
                     results["tmp_path"] = tmp_path
 
@@ -347,7 +228,9 @@ class AudioProcessor(MediaStreamTrack):
 
                 with wave.open(tmp_path, "rb") as wf:
                     duration = wf.getnframes() / float(wf.getframerate())
-                    logger.info(f"✅ Audio captured: {duration:.2f}s, {len(frames)} frames")
+                    logger.info(
+                        f"✅ Audio captured: {duration:.2f}s, {len(frames)} frames"
+                    )
 
                 # Step 2: Voice emotion analysis
                 try:
@@ -356,11 +239,16 @@ class AudioProcessor(MediaStreamTrack):
 
                     if len(audio_bytes) >= 100:
                         emotion_analyzer = get_audio_emotion_analyzer()
-                        results["voice_emotion"] = emotion_analyzer.analyze_audio(audio_bytes)
+                        results["voice_emotion"] = emotion_analyzer.analyze_audio(
+                            audio_bytes
+                        )
                         logger.info(f"🎤 VOICE EMOTION: {results['voice_emotion']}")
                 except Exception as e:
                     import traceback
-                    logger.error(f"❌ Voice emotion analysis error: {e}\n{traceback.format_exc()}")
+
+                    logger.error(
+                        f"❌ Voice emotion analysis error: {e}\n{traceback.format_exc()}"
+                    )
 
                 # Step 3: Speech-to-text with Google (blocking network call)
                 try:
@@ -379,7 +267,9 @@ class AudioProcessor(MediaStreamTrack):
                         if result and "alternative" in result:
                             text = result["alternative"][0]["transcript"]
                             confidence = result["alternative"][0].get("confidence", 0)
-                            logger.info(f"🗣️ TRANSCRIBED: '{text}' (confidence: {confidence:.2f})")
+                            logger.info(
+                                f"🗣️ TRANSCRIBED: '{text}' (confidence: {confidence:.2f})"
+                            )
                         else:
                             text = recognizer.recognize_google(
                                 audio_data, language="en-US", show_all=False
@@ -387,9 +277,9 @@ class AudioProcessor(MediaStreamTrack):
                         results["text"] = text
                         logger.info(f"🗣️ TRANSCRIBED TEXT: '{text}'")
 
-                        # Step 4: RoBERTa sentiment analysis (blocking ML inference)
-                        results["sentiment"] = analyze_sentiment(text)
-                        logger.info(f"😊 SENTIMENT: {results['sentiment']}")
+                        # Step 4: RoBERTa text emotion analysis via shared EmotionFusion service
+                        results["sentiment"] = analyze_text_emotion(text)
+                        logger.info(f"😊 TEXT EMOTION: {results['sentiment']}")
 
                 except sr.UnknownValueError:
                     logger.warning("⚠️ Speech recognition could not understand audio")
@@ -403,7 +293,9 @@ class AudioProcessor(MediaStreamTrack):
                 return results
 
             # Run blocking pipeline in thread (keeps event loop free for ICE)
-            results = await loop.run_in_executor(None, _blocking_audio_pipeline, audio_frames)
+            results = await loop.run_in_executor(
+                None, _blocking_audio_pipeline, audio_frames
+            )
 
             tmp_path = results.get("tmp_path")
 
@@ -422,14 +314,41 @@ class AudioProcessor(MediaStreamTrack):
                     )
                 )
 
-            # Send transcript + sentiment + AI response
-            text = results.get("text")
+            # ─── Emotion Fusion ───────────────────────────────────────────────
+            # Fuse face (from global_emotions WS) + voice + text into one emotion
             sentiment_result = results.get("sentiment")
+            fusion_result = self.consumer.fusion_service.fuse(
+                face_emotion=self.consumer.face_emotion,
+                voice_emotion=voice_emotion,
+                text_emotion=sentiment_result,
+            )
+            fused_emotion = fusion_result["emotion"]
+            logger.info(
+                f"🔀 Fused emotion: {fused_emotion} ({fusion_result['confidence']:.2%}) "
+                f"from {fusion_result['modalities_used']}"
+            )
+
+            # Send fused emotion to frontend
+            await self.consumer.send(
+                text_data=json.dumps(
+                    {
+                        "type": "fused_emotion",
+                        "emotion": fused_emotion,
+                        "confidence": fusion_result["confidence"],
+                        "scores": fusion_result["scores"],
+                        "modalities_used": fusion_result["modalities_used"],
+                        "modality_emotions": fusion_result["modality_emotions"],
+                        "timestamp": asyncio.get_event_loop().time(),
+                    }
+                )
+            )
+
+            # Send transcript + AI response (using fused emotion for prompt)
+            text = results.get("text")
             if text and sentiment_result:
-                emotion = sentiment_result.get("emotion", "neutral")
                 # generate_ai_response is already async (uses aiohttp)
-                ai_response = await generate_ai_response(text, emotion)
-                logger.info(f"🤖 AI RESPONSE: '{ai_response}'")
+                ai_response = await generate_ai_response(text, fused_emotion)
+                logger.info(f"🤖 AI RESPONSE (fused={fused_emotion}): '{ai_response}'")
 
                 await self.consumer.send(
                     text_data=json.dumps(
@@ -437,12 +356,15 @@ class AudioProcessor(MediaStreamTrack):
                             "type": "transcript",
                             "text": text,
                             "sentiment": sentiment_result,
+                            "fused_emotion": fused_emotion,
                             "ai_response": ai_response,
                             "timestamp": asyncio.get_event_loop().time(),
                         }
                     )
                 )
-                logger.info("✅ Transcript, sentiment, and AI response sent to frontend")
+                logger.info(
+                    "✅ Transcript, fused emotion, and AI response sent to frontend"
+                )
 
             # Clean up temp file
             if tmp_path:
@@ -464,20 +386,40 @@ class WebRTCConsumer(AsyncWebsocketConsumer):
         super().__init__(*args, **kwargs)
         self.pc = None
         self.room_group_name = "webrtc_room"
+        # Most recent face emotion received from frontend via EmotionConsumer → channel layer
+        self.face_emotion = None
+        # Shared fusion service instance
+        self.fusion_service = get_emotion_fusion_service()
 
     async def connect(self):
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
+        # Subscribe to face emotion broadcasts from EmotionConsumer
+        await self.channel_layer.group_add("global_emotions", self.channel_name)
         await self.accept()
         logger.info(f"✅ WebRTC Consumer connected: {self.channel_name}")
 
     async def disconnect(self, close_code):
         await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
+        await self.channel_layer.group_discard("global_emotions", self.channel_name)
 
         if self.pc:
             await self.pc.close()
             self.pc = None
 
         logger.info(f"❌ WebRTC Consumer disconnected: {self.channel_name}")
+
+    async def emotion_update(self, event: dict) -> None:
+        """
+        Channel layer handler: receives face emotion broadcasts from EmotionConsumer.
+        Updates self.face_emotion for the next fusion cycle.
+        """
+        self.face_emotion = {
+            "emotion": event["emotion"],
+            "confidence": event[
+                "confidence"
+            ],  # kept as 0-100; fusion service normalizes
+        }
+        logger.debug(f"👤 Face emotion updated: {self.face_emotion}")
 
     async def receive(self, text_data):
         """Handle WebRTC signaling messages"""
@@ -590,10 +532,11 @@ class WebRTCConsumer(AsyncWebsocketConsumer):
         finally:
             logger.info("🎧 Audio consumption stopped, notifying client")
             try:
-                await self.send(text_data=json.dumps({
-                    "type": "track_ended",
-                    "message": "Audio track ended"
-                }))
+                await self.send(
+                    text_data=json.dumps(
+                        {"type": "track_ended", "message": "Audio track ended"}
+                    )
+                )
             except Exception:
                 pass
 

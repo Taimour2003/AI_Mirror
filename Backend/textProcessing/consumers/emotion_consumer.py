@@ -49,7 +49,23 @@ class EmotionConsumer(AsyncWebsocketConsumer):
 
             emotion = data.get("emotion")
             confidence = data.get("confidence", 0)
-            logger.info(f"Detected emotion: {emotion} ({confidence}%)")
+
+            if not emotion:
+                return
+
+            logger.info(f"Face emotion received: {emotion} ({confidence}%)")
+
+            # Broadcast to all consumers subscribed to global_emotions group
+            # (VoiceCallConsumer and WebRTCConsumer will receive this via emotion_update handler)
+            await self.channel_layer.group_send(
+                self.room_group_name,
+                {
+                    "type": "emotion.update",    # maps to emotion_update() handler
+                    "emotion": emotion,
+                    "confidence": confidence,    # 0–100 scale from face-api.js
+                    "source": "face",
+                },
+            )
 
         except json.JSONDecodeError as e:
             logger.error(f"Invalid JSON in emotion receive: {e}")
