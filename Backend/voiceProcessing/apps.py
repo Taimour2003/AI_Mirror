@@ -14,5 +14,5 @@ class VoiceConfig(AppConfig):
     """
 
     default_auto_field = "django.db.models.BigAutoField"
-    name = "VoiceProcessing"
+    name = "voiceProcessing"
     verbose_name = "Voice Processing"

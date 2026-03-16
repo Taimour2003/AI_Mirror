@@ -41,15 +41,15 @@ export default function VoiceCallPage() {
             const data = await response.json();
             setUserName(data.name || session.user.email?.split("@")[0] || "You");
             
-            // Set avatar from database
+            // Set avatar from database (convert integer ID to string key)
             const avatarMap: { [key: string]: { name: string; image: string } } = {
-              "adam": { name: "Adam", image: "/avatars/image1.jpeg" },
-              "marcus": { name: "Marcus", image: "/avatars/image2.avif" },
-              "omar": { name: "Omar", image: "/avatars/image3.png" },
-              "david": { name: "David", image: "/avatars/image4.jpeg" },
+              "1": { name: "Adam", image: "/avatars/image1.jpeg" },
+              "2": { name: "Marcus", image: "/avatars/image2.avif" },
+              "3": { name: "Omar", image: "/avatars/image3.png" },
+              "4": { name: "David", image: "/avatars/image4.jpeg" },
             };
 
-            const avatarId = data.avatarId || "marcus"; // Default to marcus
+            const avatarId = data.avatarId ? String(data.avatarId) : "2"; // Default to marcus (ID 2)
             if (avatarMap[avatarId]) {
               setAvatar({
                 id: avatarId,

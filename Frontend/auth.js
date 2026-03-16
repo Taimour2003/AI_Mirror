@@ -24,19 +24,15 @@ export const authOptions = {
         const { email, password } = credentials;
 
         try {
-          // Create direct database connection for credentials auth
+          // Create direct database connection for credentials auth (Supabase)
           const { Pool } = require('pg');
           const tempPool = new Pool({
-            user: 'postgres',
-            host: 'localhost',
-            database: 'AiMirror_Db',
-            password: '38742118',
-            port: 5433,
+            connectionString: process.env.DATABASE_URL,
           });
 
-          // 🔎 user ko Postgres se find karo (NEW TABLE: auth_users)
+          // 🔎 user ko Postgres se find karo (Django's auth_user table)
           const result = await tempPool.query(
-            "SELECT * FROM auth_users WHERE email = $1",
+            "SELECT id, email, password FROM auth_user WHERE email = $1",
             [email]
           );
 
@@ -81,27 +77,23 @@ export const authOptions = {
         try {
           console.log("Checking Google user in database:", user.email);
 
-          // Create a direct connection for this callback to avoid env issues
+          // Create a direct connection for this callback to avoid env issues (Supabase)
           const { Pool } = require('pg');
           const tempPool = new Pool({
-            user: 'postgres',
-            host: 'localhost',
-            database: 'AiMirror_Db',
-            password: '38742118',
-            port: 5433,
+            connectionString: process.env.DATABASE_URL,
           });
 
           const result = await tempPool.query(
-            "SELECT * FROM auth_users WHERE email = $1",
+            "SELECT id FROM auth_user WHERE email = $1",
             [user.email]
           );
 
           if (result.rows.length === 0) {
             console.log("Creating new Google user:", user.email);
-            // New Google user - create account
+            // New Google user - create account using Django's auth_user table
             await tempPool.query(
-              "INSERT INTO auth_users (name, email, password, onboarding_completed) VALUES ($1, $2, $3, $4)",
-              [user.name || user.email.split('@')[0], user.email, "google_oauth", false]
+              "INSERT INTO auth_user (username, email, password, is_active, is_staff, is_superuser, first_name, last_name, date_joined, last_login) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NULL)",
+              [user.email, user.email, "google_oauth", true, false, false, user.name || '', '']
             );
             console.log("Google user created successfully");
           } else {
@@ -132,50 +124,106 @@ export const authOptions = {
         token.email = profile.email;
       }
 
-      // Fetch onboarding status from database
+      // Fetch onboarding status and update streak from Supabase profiles table
       if (token.email && !token.onboardingComplete) {
         try {
           const { Pool } = require('pg');
           const tempPool = new Pool({
-            user: 'postgres',
-            host: 'localhost',
-            database: 'AiMirror_Db',
-            password: '38742118',
-            port: 5433,
+            connectionString: process.env.DATABASE_URL,
           });
 
-          const result = await tempPool.query(
-            "SELECT onboarding_completed FROM auth_users WHERE email = $1",
+          // Get user ID and profile info
+          const userResult = await tempPool.query(
+            "SELECT id FROM auth_user WHERE email = $1",
             [token.email]
           );
 
-          if (result.rows.length > 0) {
-            token.onboardingComplete = result.rows[0].onboarding_completed;
+          if (userResult.rows.length > 0) {
+            const userId = userResult.rows[0].id;
+
+            // Check if user has completed onboarding and get streak info
+            const profileResult = await tempPool.query(
+              "SELECT display_name, streak_count FROM public.profiles WHERE user_id = $1",
+              [userId]
+            );
+
+            token.onboardingComplete = profileResult.rows.length > 0 && !!profileResult.rows[0].display_name;
+            token.streakCount = profileResult.rows.length > 0 ? profileResult.rows[0].streak_count || 1 : 1;
+
+            // ⏳ UPDATE STREAK LOGIC
+            const lastLoginResult = await tempPool.query(
+              "SELECT last_login FROM auth_user WHERE id = $1",
+              [userId]
+            );
+
+            if (lastLoginResult.rows.length > 0) {
+              const lastLogin = lastLoginResult.rows[0].last_login;
+              const now = new Date();
+              const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+              
+              let newStreakCount = token.streakCount || 1;
+
+              if (lastLogin) {
+                const lastLoginDate = new Date(lastLogin);
+                const lastLoginDay = new Date(lastLoginDate.getFullYear(), lastLoginDate.getMonth(), lastLoginDate.getDate());
+                const yesterday = new Date(today);
+                yesterday.setDate(yesterday.getDate() - 1);
+
+                // Check if last login was exactly yesterday
+                if (lastLoginDay.getTime() === yesterday.getTime()) {
+                  newStreakCount = (token.streakCount || 1) + 1;
+                } else if (lastLoginDay.getTime() < yesterday.getTime()) {
+                  // Last login was more than 1 day ago, reset streak
+                  newStreakCount = 1;
+                }
+                // If last login was today, don't change streak
+              } else {
+                newStreakCount = 1;
+              }
+
+              // Update streak in profiles table if user is onboarded
+              if (profileResult.rows.length > 0) {
+                await tempPool.query(
+                  "UPDATE public.profiles SET streak_count = $1 WHERE user_id = $2",
+                  [newStreakCount, userId]
+                );
+              }
+
+              // Update last_login in auth_user
+              await tempPool.query(
+                "UPDATE public.auth_user SET last_login = NOW() WHERE id = $1",
+                [userId]
+              );
+
+              token.streakCount = newStreakCount;
+              console.log(`✅ Streak updated: ${newStreakCount} (user: ${token.email})`);
+            }
           }
 
           await tempPool.end();
         } catch (error) {
-          console.error("Error fetching onboarding status:", error);
+          console.error("Error fetching onboarding/streak status:", error);
+          token.onboardingComplete = false;
+          token.streakCount = token.streakCount || 1;
         }
       }
 
-      console.log("JWT callback - token:", { email: token.email, onboardingComplete: token.onboardingComplete });
+      console.log("JWT callback - token:", { email: token.email, onboardingComplete: token.onboardingComplete, streakCount: token.streakCount });
       return token;
     },
     async redirect({ url, baseUrl }) {
       console.log("Redirect callback - URL:", url, "baseUrl:", baseUrl);
 
-      // After sign-in, always go to onboarding first
-      // The onboarding page will handle redirecting to dashboard if already complete
-      if (url === baseUrl || url === baseUrl + "/") {
+      // Always redirect to onboarding on first login (user can manually go to dashboard after)
+      if (url === baseUrl || url === baseUrl + "/" || url === baseUrl + "/sign-in") {
         console.log("🎯 Post-login: Redirecting to onboarding");
         return baseUrl + "/onboarding";
       }
 
-      // Default redirect behavior
+      // If user is trying to go somewhere specific, allow it
       if (url.startsWith("/")) return baseUrl + url;
       if (url.startsWith(baseUrl)) return url;
-      return baseUrl;
+      return baseUrl + "/onboarding";
     },
   },
 

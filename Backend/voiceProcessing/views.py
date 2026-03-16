@@ -8,10 +8,10 @@ from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
 from django.utils import timezone
 
-from VoiceProcessing.permissions.voice_call_permissions import (
+from voiceProcessing.permissions.voice_call_permissions import (
     VoiceCallSecurityValidator,
 )
-from VoiceProcessing.validators.voice_call_validators import (
+from voiceProcessing.validators.voice_call_validators import (
     MessageValidator,
 )
 

@@ -23,6 +23,7 @@ export default function DashboardPage() {
   const [selectedPeriod, setSelectedPeriod] = useState("week");
   const [displayName, setDisplayName] = useState<string>("Friend");
   const [userAvatar, setUserAvatar] = useState<string | null>(null);
+  const [streakCount, setStreakCount] = useState<number>(0);
 
   // 🔐 AUTH GUARD
   useEffect(() => {
@@ -44,6 +45,11 @@ export default function DashboardPage() {
 
       setDisplayName(localName || fallbackName);
       setUserAvatar(null);
+
+      // Get streak count from session
+      if ((session as any)?.streakCount) {
+        setStreakCount((session as any).streakCount as number);
+      }
     }
   }, [session]);
 
@@ -152,7 +158,8 @@ export default function DashboardPage() {
             <div className="hidden md:flex items-center gap-2 px-4 py-2 bg-sage-50 border border-sage-200/50 rounded-xl">
               <div className="w-2 h-2 bg-sage-500 rounded-full animate-pulse"></div>
               <span className="text-sm font-semibold text-sage-800">
-                Streak: 7 days
+                Streak: {streakCount} day{streakCount !== 1 ? 's' : ''}
+                {streakCount >= 7 && <span className="ml-1 text-lg">🔥</span>}
               </span>
             </div>
 

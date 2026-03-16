@@ -5,8 +5,8 @@ Detects emotion from text using the RoBERTa GoEmotions model.
 
 Shared service used by:
   - EmotionFusion (fused emotion pipeline)
-  - VideoProcessing (webrtc_consumer)
-  - VoiceProcessing (voice_call_services)
+  - videoProcessing (webrtc_consumer)
+  - voiceProcessing (voice_call_services)
 
 Model: chrafay/my-roberta-model (28-class GoEmotions)
 Outputs: {"emotion": "sadness", "confidence": 0.78, "class_id": 25}

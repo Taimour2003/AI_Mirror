@@ -32,9 +32,9 @@ export async function POST(req: Request) {
       );
     }
 
-    // Get current user
+    // Get current user from auth_user table
     const userResult = await pool.query(
-      "SELECT * FROM auth_users WHERE email = $1",
+      "SELECT id, password FROM public.auth_user WHERE email = $1",
       [session.user.email]
     );
 
@@ -47,30 +47,24 @@ export async function POST(req: Request) {
 
     const user = userResult.rows[0];
 
-    // Check if user signed up with Google OAuth
-    if (user.password === "google_oauth") {
-      return NextResponse.json(
-        { error: "Cannot change password for Google accounts" },
-        { status: 400 }
-      );
-    }
-
     // Verify current password
     const isValid = await bcrypt.compare(currentPassword, user.password);
 
     if (!isValid) {
       return NextResponse.json(
         { error: "Current password is incorrect" },
-        { status: 400 }
+        { status: 401 }
       );
     }
 
     // Hash new password
     const hashedPassword = await bcrypt.hash(newPassword, 10);
 
-    // Update password
+    // Update password in auth_user table
     await pool.query(
-      "UPDATE auth_users SET password = $1 WHERE email = $2",
+      `UPDATE public.auth_user 
+       SET password = $1, last_login = NOW()
+       WHERE email = $2`,
       [hashedPassword, session.user.email]
     );
 
@@ -86,6 +80,5 @@ export async function POST(req: Request) {
       { error: "Failed to change password" },
       { status: 500 }
     );
-
   }
 }

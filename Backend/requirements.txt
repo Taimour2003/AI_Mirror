@@ -16,6 +16,7 @@ transformers>=4.30.0
 torch>=2.0.0
 sentencepiece
 SpeechRecognition>=3.10.0
+openai
 
 # Audio Emotion Detection
 librosa>=0.10.0

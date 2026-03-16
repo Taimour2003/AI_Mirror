@@ -13,27 +13,45 @@ export async function POST(req: Request) {
       );
     }
 
-    // Get user name from database using the shared pool
-    const result = await pool.query(
-      "SELECT name, avatar_id FROM auth_users WHERE email = $1",
+    // Get user_id from auth_user table
+    const userResult = await pool.query(
+      "SELECT id FROM public.auth_user WHERE email = $1",
       [email]
     );
 
-    if (result.rows.length === 0) {
+    if (userResult.rows.length === 0) {
       return NextResponse.json(
         { error: "User not found" },
         { status: 404 }
       );
     }
 
-    return NextResponse.json({
-      name: result.rows[0].name,
-      avatarId: result.rows[0].avatar_id,
-    });
+    const userId = userResult.rows[0].id;
+
+    // Get display_name and avatar_id from profiles table
+    const profileResult = await pool.query(
+      "SELECT display_name, avatar_id FROM public.profiles WHERE user_id = $1",
+      [userId]
+    );
+
+    if (profileResult.rows.length === 0 || !profileResult.rows[0].display_name) {
+      return NextResponse.json(
+        { name: email.split("@")[0], avatarId: null }, // Fallback to email prefix
+        { status: 200 }
+      );
+    }
+
+    return NextResponse.json(
+      { 
+        name: profileResult.rows[0].display_name,
+        avatarId: profileResult.rows[0].avatar_id
+      },
+      { status: 200 }
+    );
   } catch (err) {
     console.error("Get user name error:", err);
     return NextResponse.json(
-      { error: "Failed to get user name" },
+      { error: "Failed to fetch user name" },
       { status: 500 }
     );
   }

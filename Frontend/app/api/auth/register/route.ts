@@ -16,29 +16,11 @@ export async function POST(req: Request) {
       );
     }
 
-    // ✅ Ensure auth_users table exists with onboarding_completed field
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS auth_users (
-        id SERIAL PRIMARY KEY,
-        name TEXT,
-        email TEXT UNIQUE NOT NULL,
-        password TEXT NOT NULL,
-        onboarding_completed BOOLEAN DEFAULT FALSE,
-        created_at TIMESTAMP DEFAULT NOW()
-      );
-    `);
-
-    // ✅ Alter existing table to make name nullable (migration for existing databases)
-    await pool.query(`
-      ALTER TABLE auth_users 
-      ALTER COLUMN name DROP NOT NULL;
-    `).catch(() => {
-      // Ignore error if column is already nullable or doesn't exist
-    });
+    // ✅ Use Django's standard auth_user table
 
     // 🔎 Email already exist?
     const existingUser = await pool.query(
-      "SELECT id FROM auth_users WHERE email = $1",
+      "SELECT id FROM auth_user WHERE email = $1",
       [email]
     );
 
@@ -69,14 +51,14 @@ export async function POST(req: Request) {
     // 🔐 Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // 📝 Insert new user (NEW TABLE: auth_users) - name will be added during onboarding
+    // ✅ Insert into Django's standard auth_user table
     const result = await pool.query(
       `
-        INSERT INTO auth_users (email, password, onboarding_completed)
-        VALUES ($1, $2, $3)
+        INSERT INTO auth_user (username, email, password, is_active, is_staff, is_superuser, first_name, last_name, date_joined, last_login)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NULL)
         RETURNING id, email
       `,
-      [email, hashedPassword, false]
+      [email, email, hashedPassword, true, false, false, '', '', ]
     );
 
     // 🗑️ Delete used OTP records

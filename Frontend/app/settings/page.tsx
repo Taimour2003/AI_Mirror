@@ -70,6 +70,9 @@ export default function SettingsPage() {
 
       localStorage.setItem("userName", name);
       setSuccess("Profile updated successfully!");
+      setTimeout(() => {
+        setSuccess(null);
+      }, 3000);
       setLoading(false);
     } catch (err) {
       console.error(err);
@@ -114,9 +117,12 @@ export default function SettingsPage() {
       }
 
       setSuccess("Password changed successfully!");
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
+      setTimeout(() => {
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        setSuccess(null);
+      }, 2000);
       setLoading(false);
     } catch (err) {
       console.error(err);
