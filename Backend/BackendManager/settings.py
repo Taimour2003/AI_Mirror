@@ -54,8 +54,8 @@ INSTALLED_APPS = [
     # Required by djangorestframework-simplejwt
     "django.contrib.auth",
     "django.contrib.contenttypes",
-    # Disabled: Using Supabase auth instead
-    # "django.contrib.admin",
+    # Disabled: Using Supabase auth instead - uncommented admin to fix check errors
+    "django.contrib.admin",
     # "django.contrib.sessions",
     # "django.contrib.messages",
     # "django.contrib.staticfiles",
