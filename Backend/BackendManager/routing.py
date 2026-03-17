@@ -1,8 +1,8 @@
 from django.urls import re_path
-from textProcessing.consumers.emotion_consumer import EmotionConsumer
-from videoProcessing.consumers.signalling_consumer import SignallingConsumer
-from videoProcessing.consumers.webrtc_consumer import WebRTCConsumer
-from voiceProcessing.consumers.voice_call_consumer import VoiceCallConsumer
+from TextProcessing.consumers.emotion_consumer import EmotionConsumer
+from VideoProcessing.consumers.signalling_consumer import SignallingConsumer
+from VideoProcessing.consumers.webrtc_consumer import WebRTCConsumer
+from VoiceProcessing.consumers.voice_call_consumer import VoiceCallConsumer
 
 websocket_urlpatterns = [
     # Voice call consumer - STT → LLM → TTS pipeline

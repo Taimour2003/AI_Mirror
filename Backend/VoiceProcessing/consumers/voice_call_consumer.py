@@ -8,11 +8,11 @@ from common.utils.constants import VAD_SILENCE_THRESHOLD_SECONDS
 from common.utils.logging_config import consumer_logger as logger
 
 # Import services
-from voiceProcessing.services.voice_call_services import VoiceCallPipelineService
+from VoiceProcessing.services.voice_call_services import VoiceCallPipelineService
 from EmotionFusion.services.emotion_fusion_service import get_emotion_fusion_service
 
 # Import serializers
-from voiceProcessing.serializers.voice_call_serializers import (
+from VoiceProcessing.serializers.voice_call_serializers import (
     AudioDataSerializer,
     VideoFrameSerializer,
     TranscriptSerializer,
@@ -24,16 +24,16 @@ from voiceProcessing.serializers.voice_call_serializers import (
 )
 
 # Import validators
-from voiceProcessing.validators.voice_call_validators import MessageValidator
+from VoiceProcessing.validators.voice_call_validators import MessageValidator
 
 # Import utils
-from voiceProcessing.utils.voice_call_utils import (
+from VoiceProcessing.utils.voice_call_utils import (
     BufferManager,
     TimingUtils,
 )
 
 # Import permissions
-from voiceProcessing.permissions.voice_call_permissions import (
+from VoiceProcessing.permissions.voice_call_permissions import (
     VoiceCallPermission,
     VoiceCallSecurityValidator,
 )

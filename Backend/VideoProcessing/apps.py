@@ -13,5 +13,5 @@ class VideoConfig(AppConfig):
     """
 
     default_auto_field = "django.db.models.BigAutoField"
-    name = "videoProcessing"
+    name = "VideoProcessing"
     verbose_name = "Video Processing"

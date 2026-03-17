@@ -16,12 +16,12 @@ from common.utils.prompts import (
     FUSED_EMOTION_PROMPTS,
 )
 from common.utils.logging_config import consumer_logger as logger
-from voiceProcessing.utils.voice_call_utils import (
+from VoiceProcessing.utils.voice_call_utils import (
     AudioProcessor,
     TranscriptCleaner,
     ConversationManager,
 )
-from voiceProcessing.validators.voice_call_validators import (
+from VoiceProcessing.validators.voice_call_validators import (
     AudioValidator,
     TranscriptValidator,
 )

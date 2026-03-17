@@ -48,9 +48,9 @@ INSTALLED_APPS = [
     # Core feature apps (modular architecture)
     "common",  # Shared utilities and services
     "EmotionFusion",  # Multi-modal emotion fusion (face + voice + text)
-    "voiceProcessing",  # Voice call processing (STT, LLM, TTS)
-    "videoProcessing",  # Video call processing (WebRTC, sentiment analysis)
-    "textProcessing",  # Text chat and emotion detection
+    "VoiceProcessing",  # Voice call processing (STT, LLM, TTS)
+    "VideoProcessing",  # Video call processing (WebRTC, sentiment analysis)
+    "TextProcessing",  # Text chat and emotion detection
     # Required by djangorestframework-simplejwt
     "django.contrib.auth",
     "django.contrib.contenttypes",
