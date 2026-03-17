@@ -12,6 +12,7 @@ export default function VideoCallPage() {
   const { data: session, status } = useSession();
   const [showCallDisplay, setShowCallDisplay] = useState(false);
   const [userName, setUserName] = useState("User");
+  const [profilePictureUrl, setProfilePictureUrl] = useState<string>("");
   const [avatar, setAvatar] = useState({
     id: "video-ai",
     name: "AI Video Assistant",
@@ -43,6 +44,11 @@ export default function VideoCallPage() {
               data.name || session.user.email?.split("@")[0] || "User",
             );
 
+            // Load profile picture
+            if (data.profilePictureUrl) {
+              setProfilePictureUrl(data.profilePictureUrl);
+            }
+
             // Set avatar from database (convert integer ID to string key)
             const avatarMap: {
               [key: string]: { name: string; image: string };
@@ -72,6 +78,13 @@ export default function VideoCallPage() {
     loadUserData();
   }, [session]);
 
+  // 🎨 Helper to display profile picture through authenticated proxy
+  const getDisplayProfileImageUrl = () => {
+    if (!profilePictureUrl) return "";
+    if (profilePictureUrl.startsWith("blob:")) return profilePictureUrl;
+    return `/api/auth/profile-picture?url=${encodeURIComponent(profilePictureUrl)}`;
+  };
+
   const handleLogout = async () => {
     await signOut({ callbackUrl: "/sign-in" });
   };
@@ -91,6 +104,7 @@ export default function VideoCallPage() {
       <VideoDisplay
         userName={userName}
         avatar={avatar}
+        userProfilePictureUrl={profilePictureUrl}
         onEndCall={() => setShowCallDisplay(false)}
       />
     );
@@ -125,6 +139,22 @@ export default function VideoCallPage() {
           </div>
 
           <div className="flex items-center gap-4">
+            <div className="hidden md:flex items-center gap-3">
+              <div className="text-right">
+                <p className="text-sm font-semibold text-neutral-900">{userName}</p>
+              </div>
+              {getDisplayProfileImageUrl() ? (
+                <img
+                  src={getDisplayProfileImageUrl()}
+                  alt={userName}
+                  className="w-9 h-9 rounded-full object-cover border border-neutral-200 shadow-md"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary-600 to-primary-500 flex items-center justify-center text-white font-bold text-sm shadow-md">
+                  {userName.charAt(0).toUpperCase()}
+                </div>
+              )}
+            </div>
             {/* Logout button */}
             <button
               onClick={handleLogout}

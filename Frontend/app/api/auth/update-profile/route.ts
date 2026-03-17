@@ -15,7 +15,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { name } = body;
+    const { name, profilePictureUrl } = body;
 
     if (!name || name.trim().length === 0) {
       return NextResponse.json(
@@ -38,14 +38,18 @@ export async function POST(req: Request) {
     }
 
     const userId = userResult.rows[0].id;
+    const normalizedProfilePictureUrl =
+      typeof profilePictureUrl === "string" && profilePictureUrl.trim().length > 0
+        ? profilePictureUrl.trim()
+        : null;
 
     // Update display_name in profiles table
     await pool.query(
-      `INSERT INTO public.profiles (user_id, display_name, onboarding_completed)
-       VALUES ($1, $2, true)
+      `INSERT INTO public.profiles (user_id, display_name, profile_picture_url, onboarding_completed)
+       VALUES ($1, $2, $3, true)
        ON CONFLICT (user_id) DO UPDATE
-       SET display_name = $2`,
-      [userId, name.trim()]
+       SET display_name = $2, profile_picture_url = $3`,
+      [userId, name.trim(), normalizedProfilePictureUrl]
     );
 
     console.log(`✅ Profile updated for ${session.user.email}`);

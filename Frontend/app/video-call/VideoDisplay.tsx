@@ -12,12 +12,14 @@ interface Avatar {
 interface VideoDisplayProps {
   userName: string;
   avatar: Avatar;
+  userProfilePictureUrl: string;
   onEndCall: () => void;
 }
 
 export default function VideoDisplay({
   userName,
   avatar,
+  userProfilePictureUrl,
   onEndCall,
 }: VideoDisplayProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -657,6 +659,12 @@ export default function VideoDisplay({
     };
   }, []);
 
+  const getDisplayProfileImageUrl = () => {
+    if (!userProfilePictureUrl) return "";
+    if (userProfilePictureUrl.startsWith("blob:")) return userProfilePictureUrl;
+    return `/api/auth/profile-picture?url=${encodeURIComponent(userProfilePictureUrl)}`;
+  };
+
   return (
     <div className="flex flex-col h-screen overflow-hidden bg-neutral-50 p-4">
       {/* Subtle background gradient */}
@@ -668,7 +676,7 @@ export default function VideoDisplay({
 
       {/* Header */}
       <div className="relative z-10 flex justify-between items-center p-4 mb-4 bg-white/70 backdrop-blur-xl rounded-lg border border-neutral-200 shadow-sm flex-shrink-0">
-        <div>
+        <div className="flex-1">
           <h1 className="text-2xl font-bold text-neutral-900">
             🎙️ Facial Expression Detection
           </h1>
@@ -676,12 +684,30 @@ export default function VideoDisplay({
             Connected with {avatar.name}
           </p>
         </div>
-        <button
-          onClick={onEndCall}
-          className="px-8 py-3 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-xl font-semibold hover:from-red-600 hover:to-red-700 transition-all transform hover:scale-105 shadow-lg"
-        >
-          End Call
-        </button>
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-semibold text-neutral-900 hidden sm:inline">
+              {userName}
+            </span>
+            {getDisplayProfileImageUrl() ? (
+              <img
+                src={getDisplayProfileImageUrl()}
+                alt={userName}
+                className="w-10 h-10 rounded-full object-cover border border-neutral-200 shadow-sm"
+              />
+            ) : (
+              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary-600 to-primary-500 flex items-center justify-center text-white font-bold text-sm">
+                {userName.charAt(0).toUpperCase()}
+              </div>
+            )}
+          </div>
+          <button
+            onClick={onEndCall}
+            className="px-8 py-3 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-xl font-semibold hover:from-red-600 hover:to-red-700 transition-all transform hover:scale-105 shadow-lg"
+          >
+            End Call
+          </button>
+        </div>
       </div>
 
       {/* Main Content - Two Column Layout */}

@@ -23,7 +23,8 @@ export default function DashboardPage() {
   const [selectedPeriod, setSelectedPeriod] = useState("week");
   const [displayName, setDisplayName] = useState<string>("Friend");
   const [userAvatar, setUserAvatar] = useState<string | null>(null);
-  const [streakCount, setStreakCount] = useState<number>(0);
+  const [streakCount, setStreakCount] = useState<number>(1);
+  const [profilePictureUrl, setProfilePictureUrl] = useState<string>("");
 
   // 🔐 AUTH GUARD
   useEffect(() => {
@@ -46,12 +47,50 @@ export default function DashboardPage() {
       setDisplayName(localName || fallbackName);
       setUserAvatar(null);
 
-      // Get streak count from session
-      if ((session as any)?.streakCount) {
-        setStreakCount((session as any).streakCount as number);
+      // Get streak count from session (minimum 1 for new users)
+      const sessionStreak = (session as any)?.streakCount;
+      if (typeof sessionStreak === "number" && !Number.isNaN(sessionStreak)) {
+        setStreakCount(Math.max(1, sessionStreak));
+      } else {
+        setStreakCount(1);
       }
     }
   }, [session]);
+
+  // 📸 Load profile picture from database
+  useEffect(() => {
+    const loadProfilePicture = async () => {
+      if (session?.user?.email) {
+        try {
+          const response = await fetch("/api/auth/get-user-name", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: session.user.email }),
+          });
+          
+          if (response.ok) {
+            const data = await response.json();
+            if (data.profilePictureUrl) {
+              setProfilePictureUrl(data.profilePictureUrl);
+            }
+          }
+        } catch (error) {
+          console.error("Error loading profile picture:", error);
+        }
+      }
+    };
+
+    if (status === "authenticated") {
+      loadProfilePicture();
+    }
+  }, [session, status]);
+
+  // 🖼️ Helper to display profile picture through authenticated proxy
+  const getDisplayProfileImageUrl = () => {
+    if (!profilePictureUrl) return "";
+    if (profilePictureUrl.startsWith("blob:")) return profilePictureUrl;
+    return `/api/auth/profile-picture?url=${encodeURIComponent(profilePictureUrl)}`;
+  };
 
   // ⏳ Page loading while checking session
   if (status === "loading") {
@@ -67,16 +106,6 @@ export default function DashboardPage() {
   // 🚪 Logout
   const handleLogout = async () => {
     await signOut({ callbackUrl: "/" });
-  };
-
-  // 🔄 Reset Onboarding
-  const handleResetOnboarding = () => {
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("onboardingComplete");
-      localStorage.removeItem("userName");
-      localStorage.removeItem("selectedAvatar");
-      router.push("/onboarding");
-    }
   };
 
   const userEmail = session?.user?.email || "";
@@ -163,20 +192,25 @@ export default function DashboardPage() {
               </span>
             </div>
 
-            <div className="hidden md:block text-right">
-              <p className="text-sm font-semibold text-neutral-900">
-                {displayName}
-              </p>
-              <p className="text-xs text-neutral-600">{userEmail}</p>
+            <div className="hidden md:flex items-center gap-3">
+              <div className="text-right">
+                <p className="text-sm font-semibold text-neutral-900">
+                  {displayName}
+                </p>
+                <p className="text-xs text-neutral-600">{userEmail}</p>
+              </div>
+              {getDisplayProfileImageUrl() ? (
+                <img
+                  src={getDisplayProfileImageUrl()}
+                  alt={displayName}
+                  className="w-10 h-10 rounded-full object-cover border border-neutral-200 shadow-sm"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center text-white font-semibold text-sm shadow-sm">
+                  {displayName.charAt(0).toUpperCase()}
+                </div>
+              )}
             </div>
-
-            {/* RESET ONBOARDING BUTTON */}
-            <button
-              onClick={handleResetOnboarding}
-              className="px-4 py-2 bg-primary-50 border border-primary-300 rounded-xl text-xs font-semibold text-primary-800 hover:bg-primary-100 transition-colors"
-            >
-              Reset Onboarding
-            </button>
 
             {/* SETTINGS BUTTON */}
             <button

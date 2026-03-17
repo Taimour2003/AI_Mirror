@@ -14,12 +14,14 @@ interface Avatar {
 interface VoiceCallDisplayProps {
   userName: string;
   avatar: Avatar;
+  userProfilePictureUrl: string;
   onEndCall: () => void;
 }
 
 export default function VoiceCallDisplay({
   userName,
   avatar,
+  userProfilePictureUrl,
   onEndCall,
 }: VoiceCallDisplayProps) {
   const router = useRouter();
@@ -516,6 +518,12 @@ export default function VoiceCallDisplay({
     return `${minutes.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   };
 
+  const getDisplayProfileImageUrl = () => {
+    if (!userProfilePictureUrl) return "";
+    if (userProfilePictureUrl.startsWith("blob:")) return userProfilePictureUrl;
+    return `/api/auth/profile-picture?url=${encodeURIComponent(userProfilePictureUrl)}`;
+  };
+
   return (
     <div className="relative w-full h-screen bg-neutral-50 overflow-hidden">
       {/* Subtle background gradient */}
@@ -540,8 +548,26 @@ export default function VoiceCallDisplay({
               {connectionStatus}
             </span>
           </div>
-          <div className="text-sm font-mono text-neutral-600">
-            {formatDuration(callDuration)}
+          <div className="flex items-center gap-4">
+            <div className="text-sm font-mono text-neutral-600">
+              {formatDuration(callDuration)}
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-neutral-900 hidden sm:inline">
+                {userName}
+              </span>
+              {getDisplayProfileImageUrl() ? (
+                <img
+                  src={getDisplayProfileImageUrl()}
+                  alt={userName}
+                  className="w-8 h-8 rounded-full object-cover border border-neutral-200 shadow-sm"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary-600 to-primary-500 flex items-center justify-center text-white font-bold text-xs">
+                  {userName.charAt(0).toUpperCase()}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>

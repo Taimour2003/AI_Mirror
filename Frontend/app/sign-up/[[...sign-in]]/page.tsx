@@ -314,7 +314,7 @@ export default function SignUpPage() {
             {/* Google Sign In */}
             <button
               type="button"
-              onClick={() => signIn("google", { callbackUrl: "/dashboard" })}
+              onClick={() => signIn("google", { callbackUrl: "/onboarding" })}
               className="w-full py-3 rounded-xl bg-white border-2 border-neutral-200 text-neutral-700 text-sm font-semibold flex items-center justify-center gap-3 hover:bg-neutral-50 hover:border-neutral-300 hover:shadow-md transition-all"
             >
               <svg className="w-5 h-5" viewBox="0 0 24 24">

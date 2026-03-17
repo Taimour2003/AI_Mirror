@@ -28,15 +28,15 @@ export async function POST(req: Request) {
 
     const userId = userResult.rows[0].id;
 
-    // Get display_name and avatar_id from profiles table
+    // Get display_name, avatar_id and profile picture from profiles table
     const profileResult = await pool.query(
-      "SELECT display_name, avatar_id FROM public.profiles WHERE user_id = $1",
+      "SELECT display_name, avatar_id, profile_picture_url FROM public.profiles WHERE user_id = $1",
       [userId]
     );
 
     if (profileResult.rows.length === 0 || !profileResult.rows[0].display_name) {
       return NextResponse.json(
-        { name: email.split("@")[0], avatarId: null }, // Fallback to email prefix
+        { name: email.split("@")[0], avatarId: null, profilePictureUrl: null }, // Fallback to email prefix
         { status: 200 }
       );
     }
@@ -44,7 +44,8 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { 
         name: profileResult.rows[0].display_name,
-        avatarId: profileResult.rows[0].avatar_id
+        avatarId: profileResult.rows[0].avatar_id,
+        profilePictureUrl: profileResult.rows[0].profile_picture_url || null,
       },
       { status: 200 }
     );

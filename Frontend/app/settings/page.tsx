@@ -26,6 +26,10 @@ export default function SettingsPage() {
   // User info
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [profilePictureFile, setProfilePictureFile] = useState<File | null>(null);
+  const [profilePicturePreview, setProfilePicturePreview] = useState<string | null>(null);
+  const [currentProfilePictureUrl, setCurrentProfilePictureUrl] = useState<string | null>(null);
+  const [showPicturePicker, setShowPicturePicker] = useState(false);
 
   // Password change
   const [currentPassword, setCurrentPassword] = useState("");
@@ -44,6 +48,31 @@ export default function SettingsPage() {
     if (session?.user) {
       setEmail(session.user.email || "");
       setName(session.user.name || localStorage.getItem("userName") || "");
+      setCurrentProfilePictureUrl(localStorage.getItem("profilePictureUrl"));
+
+      const loadProfilePicture = async () => {
+        try {
+          const response = await fetch("/api/auth/get-user-name", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: session.user?.email }),
+          });
+
+          if (!response.ok) {
+            return;
+          }
+
+          const data = await response.json();
+          if (data?.profilePictureUrl) {
+            setCurrentProfilePictureUrl(data.profilePictureUrl);
+            localStorage.setItem("profilePictureUrl", data.profilePictureUrl);
+          }
+        } catch (fetchError) {
+          console.error("Failed to load profile picture:", fetchError);
+        }
+      };
+
+      loadProfilePicture();
     }
   }, [session]);
 
@@ -54,10 +83,32 @@ export default function SettingsPage() {
     setLoading(true);
 
     try {
+      let profilePictureUrl = currentProfilePictureUrl;
+
+      if (profilePictureFile) {
+        const formData = new FormData();
+        formData.append("file", profilePictureFile);
+
+        const uploadResponse = await fetch("/api/auth/upload-profile-picture", {
+          method: "POST",
+          body: formData,
+        });
+
+        const uploadData = await uploadResponse.json();
+
+        if (!uploadResponse.ok) {
+          setError(uploadData.error || "Failed to upload profile picture");
+          setLoading(false);
+          return;
+        }
+
+        profilePictureUrl = uploadData.url || null;
+      }
+
       const response = await fetch("/api/auth/update-profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ name, profilePictureUrl }),
       });
 
       const data = await response.json();
@@ -69,6 +120,13 @@ export default function SettingsPage() {
       }
 
       localStorage.setItem("userName", name);
+      if (profilePictureUrl) {
+        localStorage.setItem("profilePictureUrl", profilePictureUrl);
+        setCurrentProfilePictureUrl(profilePictureUrl);
+      }
+      setProfilePictureFile(null);
+      setProfilePicturePreview(null);
+      setShowPicturePicker(false);
       setSuccess("Profile updated successfully!");
       setTimeout(() => {
         setSuccess(null);
@@ -135,6 +193,19 @@ export default function SettingsPage() {
     await signOut({ callbackUrl: "/" });
   };
 
+  const getDisplayProfileImageUrl = () => {
+    const rawUrl = profilePicturePreview || currentProfilePictureUrl;
+    if (!rawUrl) {
+      return "";
+    }
+
+    if (rawUrl.startsWith("blob:")) {
+      return rawUrl;
+    }
+
+    return `/api/auth/profile-picture?url=${encodeURIComponent(rawUrl)}`;
+  };
+
   if (status === "loading") {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -193,6 +264,52 @@ export default function SettingsPage() {
             </div>
 
             <form onSubmit={handleUpdateProfile} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-neutral-700 flex items-center gap-1">
+                  <User className="w-3.5 h-3.5" />
+                  Profile Picture
+                </label>
+                <div className="flex items-center gap-4">
+                  {(profilePicturePreview || currentProfilePictureUrl) ? (
+                    <img
+                      src={getDisplayProfileImageUrl()}
+                      alt="Profile"
+                      className="w-14 h-14 rounded-full object-cover border border-neutral-200"
+                    />
+                  ) : (
+                    <div className="w-14 h-14 rounded-full bg-neutral-100 border border-neutral-200 flex items-center justify-center text-neutral-400 text-xs">
+                      No Photo
+                    </div>
+                  )}
+
+                  {!showPicturePicker ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowPicturePicker(true)}
+                      className="px-4 py-2 rounded-xl border border-neutral-200 text-sm font-semibold text-neutral-700 hover:bg-neutral-50 transition-all"
+                    >
+                      {currentProfilePictureUrl || profilePicturePreview ? "Change Picture" : "Upload Picture"}
+                    </button>
+                  ) : (
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-500 transition-all"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        setProfilePictureFile(file);
+                        if (file) {
+                          setProfilePicturePreview(URL.createObjectURL(file));
+                        } else {
+                          setProfilePicturePreview(null);
+                        }
+                      }}
+                    />
+                  )}
+                </div>
+                <p className="text-xs text-neutral-500 mt-1">Current picture is shown first. Use Change Picture to replace it.</p>
+              </div>
+
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-neutral-700 flex items-center gap-1">
                   <User className="w-3.5 h-3.5" />

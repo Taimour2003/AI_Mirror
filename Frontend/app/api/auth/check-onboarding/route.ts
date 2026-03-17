@@ -11,18 +11,31 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Check onboarding status
-    const result = await pool.query(
-      "SELECT onboarding_completed FROM auth_users WHERE email = $1",
+    // Resolve user id from Django auth_user table
+    const userResult = await pool.query(
+      "SELECT id FROM public.auth_user WHERE email = $1",
       [session.user.email]
     );
 
-    if (result.rows.length === 0) {
+    if (userResult.rows.length === 0) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
+    const userId = userResult.rows[0].id;
+
+    // Check onboarding status from profiles table
+    const profileResult = await pool.query(
+      "SELECT onboarding_completed, display_name FROM public.profiles WHERE user_id = $1",
+      [userId]
+    );
+
+    const onboardingCompleted =
+      profileResult.rows.length > 0 &&
+      !!profileResult.rows[0].onboarding_completed &&
+      !!profileResult.rows[0].display_name;
+
     return NextResponse.json({ 
-      onboardingCompleted: result.rows[0].onboarding_completed 
+      onboardingCompleted,
     });
   } catch (error) {
     console.error("Error checking onboarding status:", error);

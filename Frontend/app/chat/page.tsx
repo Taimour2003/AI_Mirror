@@ -40,6 +40,7 @@ export default function ChatPage() {
   const [emotionScore, setEmotionScore] = useState<number>(85);
   const [sessionDuration, setSessionDuration] = useState(0);
   const [userName, setUserName] = useState("You");
+  const [profilePictureUrl, setProfilePictureUrl] = useState<string>("");
 
   // 🔐 Auth guard
   useEffect(() => {
@@ -71,6 +72,9 @@ export default function ChatPage() {
           if (response.ok) {
             const data = await response.json();
             setUserName(data.name || session.user.email?.split("@")[0] || "You");
+            if (data.profilePictureUrl) {
+              setProfilePictureUrl(data.profilePictureUrl);
+            }
           }
         } catch (error) {
           console.error("Error fetching user name:", error);
@@ -83,6 +87,13 @@ export default function ChatPage() {
       loadUserName();
     }
   }, [session, status]);
+
+  // 🎨 Helper to display profile picture through authenticated proxy
+  const getDisplayProfileImageUrl = () => {
+    if (!profilePictureUrl) return "";
+    if (profilePictureUrl.startsWith("blob:")) return profilePictureUrl;
+    return `/api/auth/profile-picture?url=${encodeURIComponent(profilePictureUrl)}`;
+  };
 
   const analyzeEmotion = async (text: string) => {
     try {
@@ -216,9 +227,17 @@ export default function ChatPage() {
                 </span>
               )}
             </div>
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-sage-600 to-sage-500 flex items-center justify-center text-white font-bold text-sm shadow-md">
-              {userInitial}
-            </div>
+            {getDisplayProfileImageUrl() ? (
+              <img
+                src={getDisplayProfileImageUrl()}
+                alt={userName}
+                className="w-9 h-9 rounded-full object-cover border border-neutral-200 shadow-md"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-sage-600 to-sage-500 flex items-center justify-center text-white font-bold text-sm shadow-md">
+                {userName.charAt(0).toUpperCase()}
+              </div>
+            )}
             <button
               onClick={handleLogout}
               className="px-4 py-2 bg-neutral-100 border border-neutral-300 rounded-xl text-xs font-semibold text-neutral-800 hover:bg-neutral-200 transition-colors"

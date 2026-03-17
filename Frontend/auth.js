@@ -125,7 +125,7 @@ export const authOptions = {
       }
 
       // Fetch onboarding status and update streak from Supabase profiles table
-      if (token.email && !token.onboardingComplete) {
+      if (token.email) {
         try {
           const { Pool } = require('pg');
           const tempPool = new Pool({
@@ -148,7 +148,11 @@ export const authOptions = {
             );
 
             token.onboardingComplete = profileResult.rows.length > 0 && !!profileResult.rows[0].display_name;
-            token.streakCount = profileResult.rows.length > 0 ? profileResult.rows[0].streak_count || 1 : 1;
+            const currentStreak =
+              profileResult.rows.length > 0 && Number(profileResult.rows[0].streak_count) > 0
+                ? Number(profileResult.rows[0].streak_count)
+                : 1;
+            token.streakCount = currentStreak;
 
             // ⏳ UPDATE STREAK LOGIC
             const lastLoginResult = await tempPool.query(
@@ -161,7 +165,7 @@ export const authOptions = {
               const now = new Date();
               const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
               
-              let newStreakCount = token.streakCount || 1;
+              let newStreakCount = currentStreak;
 
               if (lastLogin) {
                 const lastLoginDate = new Date(lastLogin);
@@ -171,7 +175,7 @@ export const authOptions = {
 
                 // Check if last login was exactly yesterday
                 if (lastLoginDay.getTime() === yesterday.getTime()) {
-                  newStreakCount = (token.streakCount || 1) + 1;
+                  newStreakCount = currentStreak + 1;
                 } else if (lastLoginDay.getTime() < yesterday.getTime()) {
                   // Last login was more than 1 day ago, reset streak
                   newStreakCount = 1;
@@ -204,12 +208,20 @@ export const authOptions = {
         } catch (error) {
           console.error("Error fetching onboarding/streak status:", error);
           token.onboardingComplete = false;
-          token.streakCount = token.streakCount || 1;
+          token.streakCount = Number(token.streakCount) > 0 ? Number(token.streakCount) : 1;
         }
       }
 
       console.log("JWT callback - token:", { email: token.email, onboardingComplete: token.onboardingComplete, streakCount: token.streakCount });
       return token;
+    },
+    async session({ session, token }) {
+      session.user = session.user || {};
+      if (token.email) session.user.email = token.email;
+      if (token.name) session.user.name = token.name;
+      session.streakCount = Number(token.streakCount) > 0 ? Number(token.streakCount) : 1;
+      session.onboardingComplete = !!token.onboardingComplete;
+      return session;
     },
     async redirect({ url, baseUrl }) {
       console.log("Redirect callback - URL:", url, "baseUrl:", baseUrl);
@@ -217,6 +229,11 @@ export const authOptions = {
       // Always redirect to onboarding on first login (user can manually go to dashboard after)
       if (url === baseUrl || url === baseUrl + "/" || url === baseUrl + "/sign-in") {
         console.log("🎯 Post-login: Redirecting to onboarding");
+        return baseUrl + "/onboarding";
+      }
+
+      if (url === "/dashboard" || url === baseUrl + "/dashboard") {
+        console.log("🎯 Dashboard callback intercepted, redirecting to onboarding");
         return baseUrl + "/onboarding";
       }
 
