@@ -2,7 +2,6 @@
 
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
-import bcrypt from "bcryptjs";
 import { pool } from "./lib/db.js";
 
 /** @type {import("next-auth").AuthOptions} */
@@ -24,15 +23,18 @@ export const authOptions = {
         const { email, password } = credentials;
 
         try {
+          const djangoBackendUrl =
+            process.env.NEXT_PUBLIC_DJANGO_BACKEND_URL || "http://localhost:8000";
+
           // Create direct database connection for credentials auth (Supabase)
           const { Pool } = require('pg');
           const tempPool = new Pool({
             connectionString: process.env.DATABASE_URL,
           });
 
-          // 🔎 user ko Postgres se find karo (Django's auth_user table)
+          // Find user by email and get username for Django token auth
           const result = await tempPool.query(
-            "SELECT id, email, password FROM auth_user WHERE email = $1",
+            "SELECT id, email, username FROM auth_user WHERE email = $1",
             [email]
           );
 
@@ -43,15 +45,25 @@ export const authOptions = {
 
           const user = result.rows[0];
 
-          // ✅ password verify
-          const isValid = await bcrypt.compare(password, user.password);
+          // Verify credentials with Django's auth backend
+          const tokenResponse = await fetch(`${djangoBackendUrl}/api/token/`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              username: user.username,
+              password,
+            }),
+          });
+
           await tempPool.end();
 
-          if (!isValid) return null;
+          if (!tokenResponse.ok) return null;
 
           return {
             id: user.id?.toString(),
-            name: user.name,
+            name: user.username,
             email: user.email,
           };
         } catch (error) {

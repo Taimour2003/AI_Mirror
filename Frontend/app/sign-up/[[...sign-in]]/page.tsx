@@ -109,12 +109,19 @@ export default function SignUpPage() {
       }
 
       // Sign in and redirect to onboarding
-      await signIn("credentials", {
-        redirect: true,
-        callbackUrl: "/onboarding",
+      const signInResult = await signIn("credentials", {
+        redirect: false,
         email,
         password,
       });
+
+      if (signInResult?.error) {
+        setError("Registration succeeded, but auto sign-in failed. Please sign in once.");
+        setLoading(false);
+        return;
+      }
+
+      router.push("/onboarding");
     } catch (err) {
       console.error(err);
       setError("Internal error. Please try again.");

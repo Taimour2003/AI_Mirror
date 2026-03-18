@@ -1,8 +1,8 @@
 // app/api/auth/register/route.ts
 
 import { NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
-import { pool } from "@/lib/db";
+
+const DJANGO_BACKEND_URL = process.env.NEXT_PUBLIC_DJANGO_BACKEND_URL || "http://localhost:8000";
 
 export async function POST(req: Request) {
   try {
@@ -16,69 +16,54 @@ export async function POST(req: Request) {
       );
     }
 
-    // ✅ Use Django's standard auth_user table
-
-    // 🔎 Email already exist?
-    const existingUser = await pool.query(
-      "SELECT id FROM auth_user WHERE email = $1",
-      [email]
+    // ✅ Call Django RegisterView endpoint
+    const djangoResponse = await fetch(
+      `${DJANGO_BACKEND_URL}/api/register/`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email,
+          password,
+        }),
+      }
     );
 
-    if (existingUser.rows.length > 0) {
+    if (!djangoResponse.ok) {
+      const errorData = await djangoResponse.json();
+      const firstError =
+        errorData?.error ||
+        errorData?.detail ||
+        (errorData?.errors && typeof errorData.errors === "object"
+          ? Object.values(errorData.errors).flat()[0]
+          : null) ||
+        "Registration failed";
       return NextResponse.json(
-        { error: "User already exists" },
-        { status: 400 }
+        {
+          ...errorData,
+          error: String(firstError),
+        },
+        { status: djangoResponse.status }
       );
     }
 
-    // ✅ Check if OTP is verified
-    const otpCheck = await pool.query(
-      `SELECT * FROM otp_verifications 
-       WHERE email = $1 
-       AND verified = TRUE 
-       ORDER BY created_at DESC 
-       LIMIT 1`,
-      [email]
-    );
+    const data = await djangoResponse.json();
 
-    if (otpCheck.rows.length === 0) {
-      return NextResponse.json(
-        { error: "Email not verified. Please verify your email first." },
-        { status: 400 }
-      );
-    }
-
-    // 🔐 Hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    // ✅ Insert into Django's standard auth_user table
-    const result = await pool.query(
-      `
-        INSERT INTO auth_user (username, email, password, is_active, is_staff, is_superuser, first_name, last_name, date_joined, last_login)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NULL)
-        RETURNING id, email
-      `,
-      [email, email, hashedPassword, true, false, false, '', '', ]
-    );
-
-    // 🗑️ Delete used OTP records
-    await pool.query(
-      `DELETE FROM otp_verifications WHERE email = $1`,
-      [email]
-    );
-
+    // ✅ User created successfully with JWT tokens
     return NextResponse.json(
       {
-        success: true,
         message: "User registered successfully",
-        user: result.rows[0],
+        user: data.user,
+        tokens: data.tokens,
       },
       { status: 201 }
     );
-  } catch (err) {
-    console.error("Signup Error:", err);
+  } catch (error) {
+    console.error("❌ Registration error:", error);
     return NextResponse.json(
-      { error: "Internal Server Error" },
+      { error: "Registration failed. Please try again." },
       { status: 500 }
     );
   }
