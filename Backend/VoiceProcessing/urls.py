@@ -4,13 +4,13 @@ Maps REST API endpoints to views.
 """
 
 from django.urls import path
-from voiceProcessing.views import (
+from VoiceProcessing.views import (
     VoiceCallHealthCheckView,
     VoiceCallValidateMessageView,
     VoiceCallStatsView,
 )
 
-app_name = "voiceProcessing"
+app_name = "VoiceProcessing"
 
 urlpatterns = [
     # Service health and validation
