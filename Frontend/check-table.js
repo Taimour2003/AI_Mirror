@@ -10,16 +10,16 @@ async function checkTableStructure() {
     });
 
     try {
-        console.log('Checking auth_users table structure...\n');
+        console.log('Checking auth_user table structure...\n');
 
         const result = await pool.query(`
       SELECT column_name, data_type, is_nullable, column_default
       FROM information_schema.columns 
-      WHERE table_name = 'auth_users' 
+    WHERE table_name = 'auth_user' 
       ORDER BY ordinal_position
     `);
 
-        console.log('Columns in auth_users table:');
+        console.log('Columns in auth_user table:');
         result.rows.forEach(col => {
             console.log(`  ${col.column_name.padEnd(25)} ${col.data_type.padEnd(20)} Nullable: ${col.is_nullable}`);
         });
@@ -30,7 +30,7 @@ async function checkTableStructure() {
         if (!hasAvatarId) {
             console.log('\n❌ avatar_id column is MISSING!');
             console.log('\nTo fix this, run:');
-            console.log('ALTER TABLE auth_users ADD COLUMN avatar_id VARCHAR(255);');
+            console.log('ALTER TABLE auth_user ADD COLUMN avatar_id VARCHAR(255);');
         } else {
             console.log('\n✅ avatar_id column exists');
         }

@@ -57,6 +57,8 @@ export const authOptions = {
             }),
           });
 
+          const tokenData = tokenResponse.ok ? await tokenResponse.json() : null;
+
           await tempPool.end();
 
           if (!tokenResponse.ok) return null;
@@ -65,6 +67,8 @@ export const authOptions = {
             id: user.id?.toString(),
             name: user.username,
             email: user.email,
+            accessToken: tokenData?.access,
+            refreshToken: tokenData?.refresh,
           };
         } catch (error) {
           console.error("Credentials auth error:", error);
@@ -129,6 +133,8 @@ export const authOptions = {
       if (user) {
         token.email = user.email;
         token.name = user.name;
+        if (user.accessToken) token.accessToken = user.accessToken;
+        if (user.refreshToken) token.refreshToken = user.refreshToken;
       }
 
       // For Google OAuth, ensure email is available
@@ -231,6 +237,8 @@ export const authOptions = {
       session.user = session.user || {};
       if (token.email) session.user.email = token.email;
       if (token.name) session.user.name = token.name;
+      if (token.accessToken) session.accessToken = token.accessToken;
+      if (token.refreshToken) session.refreshToken = token.refreshToken;
       session.streakCount = Number(token.streakCount) > 0 ? Number(token.streakCount) : 1;
       session.onboardingComplete = !!token.onboardingComplete;
       return session;

@@ -7,8 +7,8 @@ SELECT usename FROM pg_user WHERE usename = 'postgres';
 -- Create the database if it doesn't exist
 CREATE DATABASE ai_mirror;
 
--- Create the auth_users table
-CREATE TABLE IF NOT EXISTS auth_users (
+-- Create the auth_user table
+CREATE TABLE IF NOT EXISTS auth_user (
     id SERIAL PRIMARY KEY,
     email VARCHAR(255) UNIQUE NOT NULL,
     name VARCHAR(255),

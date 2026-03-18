@@ -17,6 +17,7 @@ torch>=2.0.0
 sentencepiece
 SpeechRecognition>=3.10.0
 openai
+faiss-cpu
 
 # Audio Emotion Detection
 librosa>=0.10.0

@@ -23,7 +23,7 @@ export async function POST(req: Request) {
 
     // Check if user exists
     const userCheck = await pool.query(
-      "SELECT id FROM auth_users WHERE email = $1",
+      "SELECT id FROM auth_user WHERE email = $1",
       [email]
     );
 
@@ -56,7 +56,7 @@ export async function POST(req: Request) {
 
     // Update password
     await pool.query(
-      "UPDATE auth_users SET password = $1 WHERE email = $2",
+      "UPDATE auth_user SET password = $1 WHERE email = $2",
       [hashedPassword, email]
     );
 

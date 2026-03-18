@@ -55,8 +55,7 @@ INSTALLED_APPS = [
     # Required by djangorestframework-simplejwt
     "django.contrib.auth",
     "django.contrib.contenttypes",
-    # Disabled: Using Supabase auth instead - uncommented admin to fix check errors
-    "django.contrib.admin",
+    # Admin disabled in this architecture (no Django session/message middleware)
     # "django.contrib.sessions",
     # "django.contrib.messages",
     # "django.contrib.staticfiles",
@@ -189,3 +188,5 @@ OPENROUTER_API_KEY = env(
     "OPENROUTER_API_KEY",
     default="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",
 )
+
+INTERNAL_API_KEY = env("INTERNAL_API_KEY", default="dev-internal-api-key")

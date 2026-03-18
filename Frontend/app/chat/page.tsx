@@ -41,6 +41,8 @@ export default function ChatPage() {
   const [sessionDuration, setSessionDuration] = useState(0);
   const [userName, setUserName] = useState("You");
   const [profilePictureUrl, setProfilePictureUrl] = useState<string>("");
+  const [backendSessionId, setBackendSessionId] = useState<string | null>(null);
+  const [isEndingSession, setIsEndingSession] = useState(false);
 
   // 🔐 Auth guard
   useEffect(() => {
@@ -97,19 +99,27 @@ export default function ChatPage() {
 
   const analyzeEmotion = async (text: string) => {
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/emotion-analysis/', {
+      const response = await fetch(`/api/chat/emotion-analysis`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({
+          content: text,
+          input_type: "text",
+          ...(backendSessionId ? { session_id: backendSessionId } : {}),
+        }),
       });
 
       if (!response.ok) {
-        throw new Error('Emotion analysis failed');
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || 'Emotion analysis failed');
       }
 
       const data = await response.json();
+      if (data.session_id) {
+        setBackendSessionId(data.session_id);
+      }
       return data;
     } catch (error) {
       console.error('Error analyzing emotion:', error);
@@ -170,6 +180,44 @@ export default function ChatPage() {
 
   const handleLogout = async () => {
     await signOut({ callbackUrl: "/sign-in" });
+  };
+
+  const handleEndSession = async () => {
+    if (!backendSessionId || isEndingSession) return;
+
+    setIsEndingSession(true);
+    try {
+      const response = await fetch("/api/chat/end-session", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ session_id: backendSessionId }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to end session");
+      }
+
+      setBackendSessionId(null);
+      setSessionDuration(0);
+
+      const endMessage: Message = {
+        id: `${Date.now()}-end`,
+        type: "ai",
+        content: data.vector_saved
+          ? "Session ended. Summary was saved and memory vector stored successfully."
+          : "Session ended. Summary was saved, but vector memory was not stored yet (FAISS unavailable).",
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, endMessage]);
+    } catch (error) {
+      console.error("Error ending session:", error);
+    } finally {
+      setIsEndingSession(false);
+    }
   };
 
   // ⏳ while session loading
@@ -363,6 +411,13 @@ export default function ChatPage() {
           {/* Input */}
           <div className="border-t border-neutral-200 p-8 bg-neutral-50/50 backdrop-blur-sm">
             <div className="flex gap-4">
+              <button
+                onClick={handleEndSession}
+                disabled={!backendSessionId || isEndingSession || isAnalyzing}
+                className="px-5 py-5 bg-white border border-red-200 rounded-2xl text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+              >
+                {isEndingSession ? "Ending..." : "End Session"}
+              </button>
               <input
                 type="text"
                 value={inputMessage}

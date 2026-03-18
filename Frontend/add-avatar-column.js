@@ -10,10 +10,10 @@ async function addAvatarIdColumn() {
     });
 
     try {
-        console.log('Adding avatar_id column to auth_users table...\n');
+        console.log('Adding avatar_id column to auth_user table...\n');
 
         await pool.query(`
-      ALTER TABLE auth_users 
+    ALTER TABLE auth_user 
       ADD COLUMN IF NOT EXISTS avatar_id VARCHAR(255)
     `);
 
@@ -23,7 +23,7 @@ async function addAvatarIdColumn() {
         const result = await pool.query(`
       SELECT column_name, data_type 
       FROM information_schema.columns 
-      WHERE table_name = 'auth_users' AND column_name = 'avatar_id'
+    WHERE table_name = 'auth_user' AND column_name = 'avatar_id'
     `);
 
         if (result.rows.length > 0) {
