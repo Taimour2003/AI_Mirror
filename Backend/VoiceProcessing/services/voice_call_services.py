@@ -16,12 +16,17 @@ from common.utils.prompts import (
     FUSED_EMOTION_PROMPTS,
 )
 from common.utils.logging_config import consumer_logger as logger
-from voiceProcessing.utils.voice_call_utils import (
+from common.services.memory_pipeline import (
+    save_message_async,
+    get_last_messages_async,
+    should_trigger_rag_async,
+    retrieve_memories_async,
+)
+from VoiceProcessing.utils.voice_call_utils import (
     AudioProcessor,
     TranscriptCleaner,
-    ConversationManager,
 )
-from voiceProcessing.validators.voice_call_validators import (
+from VoiceProcessing.validators.voice_call_validators import (
     AudioValidator,
     TranscriptValidator,
 )
@@ -121,9 +126,11 @@ class LLMService:
 
     async def generate_response(
         self,
+        session,
+        user_id: int,
         transcript: str,
-        conversation_history: List[Dict[str, str]],
         emotion: str = "neutral",
+        emotion_scores: dict = None,
     ) -> str:
         # Validate transcript
         is_valid, error = TranscriptValidator.validate_transcript(transcript)
@@ -131,18 +138,42 @@ class LLMService:
             print(f"⚠️  Invalid transcript: {error}")
             return "I didn't catch that. Could you repeat?"
 
-        # Add user message to history
-        ConversationManager.add_message(conversation_history, "user", transcript)
-
-        # Trim history to keep it manageable
-        trimmed_history = ConversationManager.trim_history(
-            conversation_history, max_messages=10
+        # Save user message to database
+        if not emotion_scores:
+            emotion_scores = {emotion: 1.0}
+        
+        await save_message_async(
+            session=session,
+            user_id=user_id,
+            role="user",
+            content=transcript,
+            emotion={"primary": emotion, "scores": emotion_scores},
+            input_type="voice"
         )
+
+        # Get last 10 messages from DB
+        history_msgs = await get_last_messages_async(str(session.id), limit=10)
+        
+        # Check if RAG should trigger
+        rag_used = await should_trigger_rag_async(transcript, {"primary": emotion, "scores": emotion_scores}, history_msgs)
+        
+        memory_context = ""
+        if rag_used:
+            memories = await retrieve_memories_async(user_id=user_id, text=transcript, emotion={"primary": emotion}, k=3)
+            if memories:
+                memory_str = "\n".join([f"- {m['summary']}" for m in memories])
+                memory_context = f"\n\nContext from past sessions:\n{memory_str}"
+
+        # Trim history
+        trimmed_history = [{"role": m.role, "content": m.content} for m in history_msgs]
 
         # Build emotion-aware system prompt
         system_content = FUSED_EMOTION_PROMPTS.get(
             emotion, FUSED_EMOTION_PROMPTS["neutral"]
         )
+        if memory_context:
+            system_content += memory_context
+            
         messages = [{"role": "system", "content": system_content}] + trimmed_history
 
         try:
@@ -170,8 +201,15 @@ class LLMService:
             print(f"🎉 FINAL AI RESPONSE: '{ai_text}'")
             logger.info(f"AI RESPONSE: '{ai_text}'")
 
-            # Add assistant response to history
-            ConversationManager.add_message(conversation_history, "assistant", ai_text)
+            # Save assistant response to database
+            await save_message_async(
+                session=session,
+                user_id=user_id,
+                role="assistant",
+                content=ai_text,
+                rag_used=rag_used,
+                input_type="voice"
+            )
 
             return ai_text
 
@@ -330,7 +368,8 @@ class VoiceCallPipelineService:
     async def process_audio_pipeline(
         self,
         audio_chunks: List[bytes],
-        conversation_history: List[Dict[str, str]],
+        session,
+        user_id: int,
         face_emotion: Optional[Dict] = None,
     ) -> Dict[str, Any]:
         """
@@ -338,7 +377,8 @@ class VoiceCallPipelineService:
 
         Args:
             audio_chunks: List of audio byte chunks
-            conversation_history: Conversation history
+            session: DB Session object
+            user_id: User DB ID
             face_emotion: Latest face emotion from camera (optional).
                           Format: {"emotion": "sad", "confidence": 82.5}
 
@@ -415,7 +455,11 @@ class VoiceCallPipelineService:
             print("\n📍 STEP 3: Generate AI Response (OpenRouter - DeepSeek R1)")
             print("-" * 40)
             ai_response = await self.llm_service.generate_response(
-                transcript, conversation_history, emotion=fused_emotion
+                session=session, 
+                user_id=user_id,
+                transcript=transcript, 
+                emotion=fused_emotion,
+                emotion_scores=fusion_result.get("scores")
             )
             results["ai_response"] = ai_response
             print(f"\n✅ AI RESPONSE READY: '{ai_response}'")

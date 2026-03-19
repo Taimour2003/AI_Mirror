@@ -4,12 +4,12 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import AllowAny
-from textProcessing.models import Session
-from textProcessing.serializers.chat_serializers import (
+from TextProcessing.models import Session
+from TextProcessing.serializers.chat_serializers import (
     EmotionAnalysisRequestSerializer,
     SessionEndRequestSerializer,
 )
-from textProcessing.services.chat_pipeline import process_message, end_session_and_embed
+from common.services.memory_pipeline import process_message, end_session_and_embed
 
 
 def _resolve_auth_uuid_from_email(email):

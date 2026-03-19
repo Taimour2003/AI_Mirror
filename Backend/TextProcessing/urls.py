@@ -1,7 +1,7 @@
 from django.urls import path
-from textProcessing.views import EmotionAnalysisView, EndSessionView
+from TextProcessing.views import EmotionAnalysisView, EndSessionView
 
-app_name = "textProcessing"
+app_name = "TextProcessing"
 
 urlpatterns = [
     path("emotion-analysis/", EmotionAnalysisView.as_view(), name="emotion-analysis"),

@@ -8,11 +8,11 @@ from common.utils.constants import VAD_SILENCE_THRESHOLD_SECONDS
 from common.utils.logging_config import consumer_logger as logger
 
 # Import services
-from voiceProcessing.services.voice_call_services import VoiceCallPipelineService
+from VoiceProcessing.services.voice_call_services import VoiceCallPipelineService
 from EmotionFusion.services.emotion_fusion_service import get_emotion_fusion_service
 
 # Import serializers
-from voiceProcessing.serializers.voice_call_serializers import (
+from VoiceProcessing.serializers.voice_call_serializers import (
     AudioDataSerializer,
     VideoFrameSerializer,
     TranscriptSerializer,
@@ -24,16 +24,16 @@ from voiceProcessing.serializers.voice_call_serializers import (
 )
 
 # Import validators
-from voiceProcessing.validators.voice_call_validators import MessageValidator
+from VoiceProcessing.validators.voice_call_validators import MessageValidator
 
 # Import utils
-from voiceProcessing.utils.voice_call_utils import (
+from VoiceProcessing.utils.voice_call_utils import (
     BufferManager,
     TimingUtils,
 )
 
 # Import permissions
-from voiceProcessing.permissions.voice_call_permissions import (
+from VoiceProcessing.permissions.voice_call_permissions import (
     VoiceCallPermission,
     VoiceCallSecurityValidator,
 )
@@ -59,7 +59,6 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
         super().__init__(*args, **kwargs)
 
         self.audio_data_buffer: List[bytes] = []
-        self.conversation_history: List[Dict[str, str]] = []
         self.video_frame_base64: Optional[str] = None
         self.last_audio_time: Optional[float] = None
         self.vad_task: Optional[asyncio.Task] = None
@@ -74,6 +73,13 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
         self.fusion_service = get_emotion_fusion_service()
 
         logger.info("VoiceCallConsumer instance created")
+
+from TextProcessing.models import Session
+from asgiref.sync import sync_to_async
+
+@sync_to_async
+def get_or_create_voice_session(user_id):
+    return Session.objects.create(user_id=user_id, session_type="voice")
 
     async def connect(self) -> None:
         """Handle WebSocket connection and initialize room."""
@@ -102,8 +108,23 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
         await self.channel_layer.group_add("global_emotions", self.channel_name)
         await self.accept()
 
+        user = self.scope.get("user")
+        if user and user.is_authenticated:
+            self.user_id = user.id
+        else:
+            from django.contrib.auth import get_user_model
+            def get_fallback_user():
+                User = get_user_model()
+                first_user = User.objects.first()
+                return first_user.id if first_user else 1
+            
+            import asgiref.sync
+            self.user_id = await asgiref.sync.sync_to_async(get_fallback_user)()
+
+        self.db_session = await get_or_create_voice_session(self.user_id)
+
         logger.info(
-            f"Voice call WebSocket connected: {self.channel_name} (room: {self.room_name})"
+            f"Voice call WebSocket connected: {self.channel_name} (room: {self.room_name}) - DB Session: {self.db_session.id}"
         )
 
         # Send connection message using serializer
@@ -248,7 +269,7 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
         try:
             # Process through pipeline service (passes face_emotion for internal fusion)
             results = await self.pipeline_service.process_audio_pipeline(
-                audio_chunks, self.conversation_history, face_emotion=self.face_emotion
+                audio_chunks, self.db_session, self.user_id, face_emotion=self.face_emotion
             )
 
             # Send transcript to client if available
@@ -340,6 +361,14 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
 
         await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
         await self.channel_layer.group_discard("global_emotions", self.channel_name)
+
+        if hasattr(self, "db_session") and self.db_session:
+            from common.services.memory_pipeline import end_session_and_embed_async
+            try:
+                await end_session_and_embed_async(self.db_session, self.user_id)
+                print(f"✅ Session {self.db_session.id} summarized and embedded to FAISS.")
+            except Exception as e:
+                print(f"❌ Failed to summarize session on disconnect: {e}")
 
     async def emotion_update(self, event: dict) -> None:
         """

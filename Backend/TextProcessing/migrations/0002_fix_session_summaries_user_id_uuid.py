@@ -3,7 +3,7 @@ from django.db import migrations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("textProcessing", "0001_create_session_summaries"),
+        ("TextProcessing", "0001_create_session_summaries"),
     ]
 
     operations = [

@@ -43,17 +43,33 @@ from common.utils.constants import (
 )
 from common.utils.logging_config import webrtc_logger as logger
 
+from common.services.memory_pipeline import (
+    save_message_async,
+    get_last_messages_async,
+    should_trigger_rag_async,
+    retrieve_memories_async,
+    end_session_and_embed_async
+)
+from TextProcessing.models import Session
+from asgiref.sync import sync_to_async
+
+@sync_to_async
+def get_or_create_video_session(user_id):
+    return Session.objects.create(user_id=user_id, session_type="video")
+
 
 # NOTE: SentimentModelLoader, GOEMOTIONS_LABELS and analyze_sentiment have been
 # moved to EmotionFusion/services/text_emotion_service.py.
 # Use analyze_text_emotion() imported above.
 
 
-async def generate_ai_response(user_text: str, emotion: str) -> str:
+async def generate_ai_response(session, user_id: int, user_text: str, emotion: str) -> str:
     """
     Generate AI response using OpenRouter API with DeepSeek model.
 
     Args:
+        session: DB Session
+        user_id: User ID
         user_text: User's input text
         emotion: Detected emotion
 
@@ -61,10 +77,35 @@ async def generate_ai_response(user_text: str, emotion: str) -> str:
         AI-generated response text
     """
     try:
+        # Save user message to database
+        await save_message_async(
+            session=session,
+            user_id=user_id,
+            role="user",
+            content=user_text,
+            emotion={"primary": emotion, "scores": {emotion: 1.0}},
+            input_type="video"
+        )
+
+        history_msgs = await get_last_messages_async(str(session.id), limit=10)
+        rag_used = await should_trigger_rag_async(user_text, {"primary": emotion, "scores": {emotion: 1.0}}, history_msgs)
+        
+        memory_context = ""
+        if rag_used:
+            memories = await retrieve_memories_async(user_id=user_id, text=user_text, emotion={"primary": emotion}, k=3)
+            if memories:
+                memory_str = "\n".join([f"- {m['summary']}" for m in memories])
+                memory_context = f"\n\nContext from past sessions:\n{memory_str}"
+
+        # Trim history
+        trimmed_history = [{"role": m.role, "content": m.content} for m in history_msgs]
+
         # Get fused-emotion-aware system prompt (uses 7 common emotions)
         system_prompt = FUSED_EMOTION_PROMPTS.get(
             emotion, FUSED_EMOTION_PROMPTS["neutral"]
         )
+        if memory_context:
+            system_prompt += memory_context
 
         logger.info(f"Generating AI response for emotion: {emotion}")
 
@@ -73,12 +114,11 @@ async def generate_ai_response(user_text: str, emotion: str) -> str:
             base_url="https://openrouter.ai/api/v1",
         )
 
+        messages = [{"role": "system", "content": system_prompt}] + trimmed_history
+
         response = await client.chat.completions.create(
             model="deepseek/deepseek-r1",
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_text},
-            ],
+            messages=messages,
             max_tokens=150,
             temperature=0.7,
             extra_headers={
@@ -92,6 +132,17 @@ async def generate_ai_response(user_text: str, emotion: str) -> str:
         ai_text = re.sub(r"<think>.*?</think>", "", ai_text, flags=re.DOTALL).strip()
         logger.info(f"AI RESPONSE: '{ai_text}'")
         print(f"🎉 AI RESPONSE: '{ai_text}'")
+        
+        # Save assistant message
+        await save_message_async(
+            session=session,
+            user_id=user_id,
+            role="assistant",
+            content=ai_text,
+            rag_used=rag_used,
+            input_type="video"
+        )
+        
         return ai_text
 
     except asyncio.TimeoutError:
@@ -347,7 +398,7 @@ class AudioProcessor(MediaStreamTrack):
             text = results.get("text")
             if text and sentiment_result:
                 # generate_ai_response is already async (uses aiohttp)
-                ai_response = await generate_ai_response(text, fused_emotion)
+                ai_response = await generate_ai_response(self.consumer.db_session, self.consumer.user_id, text, fused_emotion)
                 logger.info(f"🤖 AI RESPONSE (fused={fused_emotion}): '{ai_response}'")
 
                 await self.consumer.send(
@@ -395,12 +446,36 @@ class WebRTCConsumer(AsyncWebsocketConsumer):
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
         # Subscribe to face emotion broadcasts from EmotionConsumer
         await self.channel_layer.group_add("global_emotions", self.channel_name)
+        user = self.scope.get("user")
+        if user and user.is_authenticated:
+            self.user_id = user.id
+        else:
+            from django.contrib.auth import get_user_model
+            from django.db import connection
+            # Find the first valid user in the sync loop
+            def get_fallback_user():
+                User = get_user_model()
+                first_user = User.objects.first()
+                return first_user.id if first_user else 1
+            
+            import asgiref.sync
+            self.user_id = await asgiref.sync.sync_to_async(get_fallback_user)()
+
+        self.db_session = await get_or_create_video_session(self.user_id)
+
         await self.accept()
-        logger.info(f"✅ WebRTC Consumer connected: {self.channel_name}")
+        logger.info(f"✅ WebRTC Consumer connected: {self.channel_name} - DB Session: {self.db_session.id}")
 
     async def disconnect(self, close_code):
         await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
         await self.channel_layer.group_discard("global_emotions", self.channel_name)
+
+        if hasattr(self, "db_session") and self.db_session:
+            try:
+                await end_session_and_embed_async(self.db_session, self.user_id)
+                print(f"✅ Video session {self.db_session.id} summarized and embedded to FAISS.")
+            except Exception as e:
+                print(f"❌ Failed to summarize video session on disconnect: {e}")
 
         if self.pc:
             await self.pc.close()
