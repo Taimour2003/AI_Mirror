@@ -48,7 +48,10 @@ from common.services.memory_pipeline import (
     get_last_messages_async,
     should_trigger_rag_async,
     retrieve_memories_async,
-    end_session_and_embed_async
+    end_session_and_embed_async,
+    get_rolling_summary_async,
+    get_unsummarized_count_async,
+    update_rolling_summary_async,
 )
 from TextProcessing.models import Session
 from asgiref.sync import sync_to_async
@@ -87,7 +90,9 @@ async def generate_ai_response(session, user_id: int, user_text: str, emotion: s
             input_type="video"
         )
 
-        history_msgs = await get_last_messages_async(str(session.id), limit=10)
+        history_msgs = await get_last_messages_async(str(session.id), limit=15)
+        rolling_summary = await get_rolling_summary_async(str(session.id))
+        
         rag_used = await should_trigger_rag_async(user_text, {"primary": emotion, "scores": {emotion: 1.0}}, history_msgs)
         
         memory_context = ""
@@ -104,6 +109,8 @@ async def generate_ai_response(session, user_id: int, user_text: str, emotion: s
         system_prompt = FUSED_EMOTION_PROMPTS.get(
             emotion, FUSED_EMOTION_PROMPTS["neutral"]
         )
+        if rolling_summary:
+            system_prompt += f"\n\nPrevious Conversation Summary:\n{rolling_summary}"
         if memory_context:
             system_prompt += memory_context
 
@@ -142,6 +149,10 @@ async def generate_ai_response(session, user_id: int, user_text: str, emotion: s
             rag_used=rag_used,
             input_type="video"
         )
+        
+        unsum_count = await get_unsummarized_count_async(str(session.id))
+        if unsum_count > 10:
+            asyncio.create_task(update_rolling_summary_async(str(session.id), user_id))
         
         return ai_text
 

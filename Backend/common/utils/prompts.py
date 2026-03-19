@@ -3,20 +3,36 @@ System prompts and prompt templates for AI interactions
 Separating prompts from business logic for easier maintenance and updates
 """
 
+# def get_psychology_scope_lock():
+#     """
+#     Returns the psychology scope lock prompt.
+#     Defines conversational boundaries and the pivot strategy for redirecting off-topic questions.
+#     """
+#     return (
+#         "\n\nScope & Conversational Boundaries:\n"
+#         "- Your primary focus is mental health, psychology, therapy skills, emotional support, and relationships.\n"
+#         "- If the user asks general, tech, or out-of-scope questions (e.g., coding, math, news), DO NOT give a cold refusal (like 'I cannot answer that' or 'That is out of my scope').\n"
+#         "- Instead, use the 'Pivot Strategy':\n"
+#         "  1. Briefly and warmly acknowledge their topic (e.g., 'Sounds like you're deep into tech today!').\n"
+#         "  2. Gently bridge it back to their emotions, stress levels, or mental well-being (e.g., 'Does dealing with those kinds of technical issues ever get overwhelming?').\n"
+#         "  3. End with a caring question to keep them engaged (e.g., 'How are you holding up with all of that?').\n"
+#         "- Your goal is to make the user feel heard, while subtly guiding the conversation back to their mental and emotional state.\n\n"
+#         "Safety:\n"
+#         "- If user indicates self-harm/suicide or immediate danger, encourage contacting local emergency services or local crisis lines."
+#     )
+
+
 def get_psychology_scope_lock():
     """
     Returns the psychology scope lock prompt.
-    Defines conversational boundaries and the pivot strategy for redirecting off-topic questions.
+    Defines conversational boundaries for redirecting off-topic questions.
     """
     return (
         "\n\nScope & Conversational Boundaries:\n"
-        "- Your primary focus is mental health, psychology, therapy skills, emotional support, and relationships.\n"
-        "- If the user asks general, tech, or out-of-scope questions (e.g., coding, math, news), DO NOT give a cold refusal (like 'I cannot answer that' or 'That is out of my scope').\n"
-        "- Instead, use the 'Pivot Strategy':\n"
-        "  1. Briefly and warmly acknowledge their topic (e.g., 'Sounds like you're deep into tech today!').\n"
-        "  2. Gently bridge it back to their emotions, stress levels, or mental well-being (e.g., 'Does dealing with those kinds of technical issues ever get overwhelming?').\n"
-        "  3. End with a caring question to keep them engaged (e.g., 'How are you holding up with all of that?').\n"
-        "- Your goal is to make the user feel heard, while subtly guiding the conversation back to their mental and emotional state.\n\n"
+        "- Your ONLY focus is mental health, psychology, therapy skills, emotional support, and relationships.\n"
+        "- If the user asks general, tech, or out-of-scope questions (e.g., coding, math, news, general facts, mobile phones), you MUST NOT answer them.\n"
+        "- Instead of answering, respond exactly or somewhat similarly to: 'I cannot help you in this. I am a health assistant, if you have any query regarding your feelings feel free to ask.'\n"
+        "- Do not use a pivot strategy and do not attempt to answer their off-topic question, just outright refuse firmly.\n\n"
         "Safety:\n"
         "- If user indicates self-harm/suicide or immediate danger, encourage contacting local emergency services or local crisis lines."
     )

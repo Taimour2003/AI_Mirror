@@ -21,6 +21,9 @@ from common.services.memory_pipeline import (
     get_last_messages_async,
     should_trigger_rag_async,
     retrieve_memories_async,
+    get_rolling_summary_async,
+    get_unsummarized_count_async,
+    update_rolling_summary_async,
 )
 from VoiceProcessing.utils.voice_call_utils import (
     AudioProcessor,
@@ -151,8 +154,10 @@ class LLMService:
             input_type="voice"
         )
 
-        # Get last 10 messages from DB
-        history_msgs = await get_last_messages_async(str(session.id), limit=10)
+        # Get last 15 messages from DB
+        history_msgs = await get_last_messages_async(str(session.id), limit=15)
+        
+        rolling_summary = await get_rolling_summary_async(str(session.id))
         
         # Check if RAG should trigger
         rag_used = await should_trigger_rag_async(transcript, {"primary": emotion, "scores": emotion_scores}, history_msgs)
@@ -171,6 +176,8 @@ class LLMService:
         system_content = FUSED_EMOTION_PROMPTS.get(
             emotion, FUSED_EMOTION_PROMPTS["neutral"]
         )
+        if rolling_summary:
+            system_content += f"\n\nPrevious Conversation Summary:\n{rolling_summary}"
         if memory_context:
             system_content += memory_context
             
@@ -210,6 +217,10 @@ class LLMService:
                 rag_used=rag_used,
                 input_type="voice"
             )
+
+            unsum_count = await get_unsummarized_count_async(str(session.id))
+            if unsum_count > 10:
+                asyncio.create_task(update_rolling_summary_async(str(session.id), user_id))
 
             return ai_text
 
