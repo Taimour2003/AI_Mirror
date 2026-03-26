@@ -422,6 +422,11 @@ export default function VideoDisplay({
                 setIsAISpeaking(true);
 
                 // Use browser's Web Speech API for text-to-speech
+                // Cancel any in-flight utterance to avoid overlap/interrupted errors.
+                if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                  window.speechSynthesis.cancel();
+                }
+
                 const utterance = new SpeechSynthesisUtterance(msg.ai_response);
                 utterance.rate = 0.9; // Slightly slower for clarity
                 utterance.pitch = 1.0;
@@ -431,8 +436,16 @@ export default function VideoDisplay({
                   setIsAISpeaking(false);
                 };
 
-                utterance.onerror = (error) => {
-                  console.error("❌ Text-to-speech error:", error);
+                utterance.onerror = (event) => {
+                  const ttsError = (event as SpeechSynthesisErrorEvent)?.error;
+                  // Some browsers emit empty/canceled/interrupted error events during normal flow.
+                  if (!ttsError || ttsError === "canceled" || ttsError === "interrupted") {
+                    console.warn("ℹ️ Text-to-speech interrupted/canceled");
+                    setIsAISpeaking(false);
+                    return;
+                  }
+
+                  console.error("❌ Text-to-speech error:", ttsError, event);
                   setIsAISpeaking(false);
                 };
 

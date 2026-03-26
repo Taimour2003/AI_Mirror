@@ -9,6 +9,7 @@ import json
 import asyncio
 import logging
 import re
+import time
 from urllib import response
 
 from aiortc import (
@@ -185,6 +186,8 @@ class AudioProcessor(MediaStreamTrack):
         )
         self.max_frames = 150  # Maximum buffer size (3 seconds)
         self._vad_warned = False
+        self._last_accepted_transcript = ""
+        self._last_accepted_transcript_at = 0.0
         logger.info("🎤 AudioProcessor initialized with adaptive processing")
 
         # Start background task to check for silence
@@ -296,6 +299,35 @@ class AudioProcessor(MediaStreamTrack):
         if not words:
             return ""
 
+        normalized = " ".join(w.lower() for w in words)
+
+        # Filter common hallucinated filler/noise snippets from streaming STT.
+        noise_tokens = {
+            "beep",
+            "uh",
+            "um",
+            "umm",
+            "ah",
+            "mm",
+            "mmm",
+            "hmm",
+            "huh",
+            "erm",
+            "hmmhmm",
+        }
+        if len(words) <= 3:
+            lowered_words = [w.lower() for w in words]
+            if all(w in noise_tokens for w in lowered_words):
+                logger.warning("Dropping noise-like short transcript: '%s'", clean)
+                return ""
+
+            # Example false-positive pattern: "beep beep" / repeated same token.
+            if len(set(lowered_words)) == 1:
+                logger.warning(
+                    "Dropping repeated short transcript artifact: '%s'", clean
+                )
+                return ""
+
         # Reject obviously unstable repetitive artifacts.
         if len(words) >= 4 and len(set(w.lower() for w in words)) == 1:
             logger.warning("Dropping repetitive transcript artifact: '%s'", clean)
@@ -304,6 +336,17 @@ class AudioProcessor(MediaStreamTrack):
         # Very short single-token garbage should not trigger the LLM.
         if len(words) == 1 and len(words[0]) < 3:
             return ""
+
+        now = time.monotonic()
+        if (
+            normalized == self._last_accepted_transcript
+            and now - self._last_accepted_transcript_at < 12.0
+        ):
+            logger.warning("Dropping duplicate transcript within cooldown: '%s'", clean)
+            return ""
+
+        self._last_accepted_transcript = normalized
+        self._last_accepted_transcript_at = now
 
         return clean
 

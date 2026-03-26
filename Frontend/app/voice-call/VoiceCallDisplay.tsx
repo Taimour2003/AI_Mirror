@@ -340,6 +340,11 @@ export default function VoiceCallDisplay({
               setIsAISpeaking(true);
 
               // Use browser's Web Speech API for text-to-speech
+              // Cancel any in-flight utterance to avoid overlap/interrupted errors.
+              if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                window.speechSynthesis.cancel();
+              }
+
               const utterance = new SpeechSynthesisUtterance(msg.ai_response);
               utterance.rate = 0.9;
               utterance.pitch = 1.0;
@@ -349,8 +354,15 @@ export default function VoiceCallDisplay({
                 setIsAISpeaking(false);
               };
 
-              utterance.onerror = (error) => {
-                console.error("❌ Text-to-speech error:", error);
+              utterance.onerror = (event) => {
+                const ttsError = (event as SpeechSynthesisErrorEvent)?.error;
+                if (!ttsError || ttsError === "canceled" || ttsError === "interrupted") {
+                  console.warn("ℹ️ Text-to-speech interrupted/canceled");
+                  setIsAISpeaking(false);
+                  return;
+                }
+
+                console.error("❌ Text-to-speech error:", ttsError, event);
                 setIsAISpeaking(false);
               };
 
@@ -394,12 +406,24 @@ export default function VoiceCallDisplay({
               setAiResponse(aiText);
               setIsAISpeaking(true);
 
+              if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                window.speechSynthesis.cancel();
+              }
+
               const utterance = new SpeechSynthesisUtterance(aiText);
               utterance.rate = 0.9;
               utterance.pitch = 1.0;
               utterance.volume = 1.0;
               utterance.onend = () => setIsAISpeaking(false);
-              utterance.onerror = () => setIsAISpeaking(false);
+              utterance.onerror = (event) => {
+                const ttsError = (event as SpeechSynthesisErrorEvent)?.error;
+                if (!ttsError || ttsError === "canceled" || ttsError === "interrupted") {
+                  setIsAISpeaking(false);
+                  return;
+                }
+                console.error("❌ Text-to-speech error:", ttsError, event);
+                setIsAISpeaking(false);
+              };
               window.speechSynthesis.speak(utterance);
             }
           } else if (msg.type === "tts_audio") {
