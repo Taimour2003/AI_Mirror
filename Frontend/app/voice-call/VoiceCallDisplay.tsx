@@ -54,11 +54,67 @@ export default function VoiceCallDisplay({
   const heartbeatIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const reconnectAttemptsRef = useRef<number>(0);
+  const isEndingCallRef = useRef<boolean>(false);
+  const activeTtsAudioRef = useRef<HTMLAudioElement | null>(null);
   const maxReconnectAttempts = 5;
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const signallingWsRef = useRef<WebSocket | null>(null);
   const iceCandidateQueue = useRef<RTCIceCandidateInit[]>([]);
+
+  const stopAllCallOutputs = () => {
+    // Stop browser speech synthesis immediately.
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+
+    // Stop any backend TTS audio element currently playing.
+    if (activeTtsAudioRef.current) {
+      try {
+        activeTtsAudioRef.current.pause();
+        activeTtsAudioRef.current.src = "";
+      } catch {
+        // Ignore pause errors during teardown.
+      }
+      activeTtsAudioRef.current = null;
+    }
+
+    setIsAISpeaking(false);
+    setIsProcessing(false);
+  };
+
+  const handleEndCallClick = () => {
+    isEndingCallRef.current = true;
+    stopAllCallOutputs();
+
+    if (heartbeatIntervalRef.current) {
+      clearInterval(heartbeatIntervalRef.current);
+      heartbeatIntervalRef.current = null;
+    }
+
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = null;
+    }
+
+    if (pcRef.current) {
+      pcRef.current.close();
+      pcRef.current = null;
+    }
+
+    if (signallingWsRef.current) {
+      signallingWsRef.current.close();
+      signallingWsRef.current = null;
+    }
+
+    const stream = mediaStreamRef.current;
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+
+    onEndCall();
+  };
 
   // Pre-compute random values for audio wave animation (stable across re-renders)
   const [audioWaveConfig] = useState(() =>
@@ -358,14 +414,29 @@ export default function VoiceCallDisplay({
               const blob = new Blob([audioArray], { type: "audio/mp3" });
               const url = URL.createObjectURL(blob);
               const audio = new Audio(url);
+              if (activeTtsAudioRef.current) {
+                try {
+                  activeTtsAudioRef.current.pause();
+                  activeTtsAudioRef.current.src = "";
+                } catch {
+                  // Ignore audio teardown errors.
+                }
+              }
+              activeTtsAudioRef.current = audio;
               setIsAISpeaking(true);
               audio.onended = () => {
                 setIsAISpeaking(false);
                 URL.revokeObjectURL(url);
+                if (activeTtsAudioRef.current === audio) {
+                  activeTtsAudioRef.current = null;
+                }
               };
               audio.onerror = () => {
                 setIsAISpeaking(false);
                 URL.revokeObjectURL(url);
+                if (activeTtsAudioRef.current === audio) {
+                  activeTtsAudioRef.current = null;
+                }
               };
               audio.play();
             } catch (e) {
@@ -416,7 +487,11 @@ export default function VoiceCallDisplay({
         }
 
         // Attempt reconnection if not intentional disconnect
-        if (isMounted && reconnectAttemptsRef.current < maxReconnectAttempts) {
+        if (
+          isMounted &&
+          !isEndingCallRef.current &&
+          reconnectAttemptsRef.current < maxReconnectAttempts
+        ) {
           reconnectAttemptsRef.current++;
           const delay = Math.min(1000 * reconnectAttemptsRef.current, 5000);
           console.log(
@@ -455,6 +530,9 @@ export default function VoiceCallDisplay({
       }
 
       // Cleanup WebRTC
+      isEndingCallRef.current = true;
+      stopAllCallOutputs();
+
       if (pcRef.current) {
         pcRef.current.close();
         pcRef.current = null;
@@ -480,7 +558,7 @@ export default function VoiceCallDisplay({
         clearTimeout(reconnectTimeoutRef.current);
       }
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const toggleMute = () => {
@@ -496,6 +574,9 @@ export default function VoiceCallDisplay({
   };
 
   const switchToVideoCall = () => {
+    isEndingCallRef.current = true;
+    stopAllCallOutputs();
+
     // Clean up voice call resources before switching
     if (pcRef.current) {
       pcRef.current.close();
@@ -738,7 +819,9 @@ export default function VoiceCallDisplay({
                 {sentiment && (
                   <div className="mt-3 pt-3 border-t border-neutral-200">
                     <p className="text-xs text-neutral-500 mb-2">
-                      {isFusedEmotion ? "🔀 Fused Emotion (Face + Voice + Text)" : "🎭 Sentiment Analysis (RoBERTa)"}
+                      {isFusedEmotion
+                        ? "🔀 Fused Emotion (Face + Voice + Text)"
+                        : "🎭 Sentiment Analysis (RoBERTa)"}
                     </p>
                     <div className="flex items-center gap-3">
                       <span
@@ -998,7 +1081,7 @@ export default function VoiceCallDisplay({
 
           {/* End call button */}
           <button
-            onClick={onEndCall}
+            onClick={handleEndCallClick}
             className="flex items-center justify-center w-16 h-16 rounded-full bg-red-500 hover:bg-red-600 transition-all duration-300 transform hover:scale-110 active:scale-95 shadow-lg"
             title="End Call"
           >

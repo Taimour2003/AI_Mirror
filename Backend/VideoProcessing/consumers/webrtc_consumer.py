@@ -9,6 +9,7 @@ import json
 import asyncio
 import logging
 import re
+from urllib import response
 
 from aiortc import (
     RTCPeerConnection,
@@ -49,12 +50,10 @@ from common.services.memory_pipeline import (
     should_trigger_rag_async,
     retrieve_memories_async,
     end_session_and_embed_async,
-    get_rolling_summary_async,
-    get_unsummarized_count_async,
-    update_rolling_summary_async,
 )
 from TextProcessing.models import Session
 from asgiref.sync import sync_to_async
+
 
 @sync_to_async
 def get_or_create_video_session(user_id):
@@ -66,7 +65,9 @@ def get_or_create_video_session(user_id):
 # Use analyze_text_emotion() imported above.
 
 
-async def generate_ai_response(session, user_id: int, user_text: str, emotion: str) -> str:
+async def generate_ai_response(
+    session, user_id: int, user_text: str, emotion: str
+) -> str:
     """
     Generate AI response using OpenRouter API with DeepSeek model.
 
@@ -87,17 +88,19 @@ async def generate_ai_response(session, user_id: int, user_text: str, emotion: s
             role="user",
             content=user_text,
             emotion={"primary": emotion, "scores": {emotion: 1.0}},
-            input_type="video"
+            input_type="video",
         )
 
-        history_msgs = await get_last_messages_async(str(session.id), limit=15)
-        rolling_summary = await get_rolling_summary_async(str(session.id))
-        
-        rag_used = await should_trigger_rag_async(user_text, {"primary": emotion, "scores": {emotion: 1.0}}, history_msgs)
-        
+        history_msgs = await get_last_messages_async(str(session.id), limit=10)
+        rag_used = await should_trigger_rag_async(
+            user_text, {"primary": emotion, "scores": {emotion: 1.0}}, history_msgs
+        )
+
         memory_context = ""
         if rag_used:
-            memories = await retrieve_memories_async(user_id=user_id, text=user_text, emotion={"primary": emotion}, k=3)
+            memories = await retrieve_memories_async(
+                user_id=user_id, text=user_text, emotion={"primary": emotion}, k=3
+            )
             if memories:
                 memory_str = "\n".join([f"- {m['summary']}" for m in memories])
                 memory_context = f"\n\nContext from past sessions:\n{memory_str}"
@@ -109,8 +112,6 @@ async def generate_ai_response(session, user_id: int, user_text: str, emotion: s
         system_prompt = FUSED_EMOTION_PROMPTS.get(
             emotion, FUSED_EMOTION_PROMPTS["neutral"]
         )
-        if rolling_summary:
-            system_prompt += f"\n\nPrevious Conversation Summary:\n{rolling_summary}"
         if memory_context:
             system_prompt += memory_context
 
@@ -123,23 +124,24 @@ async def generate_ai_response(session, user_id: int, user_text: str, emotion: s
 
         messages = [{"role": "system", "content": system_prompt}] + trimmed_history
 
-        response = await client.chat.completions.create(
-            model="deepseek/deepseek-r1",
-            messages=messages,
-            max_tokens=150,
-            temperature=0.7,
-            extra_headers={
-                "HTTP-Referer": "https://ai-mirror.app",
-                "X-Title": "AI-Mirror-App",
-            },
+        response = await asyncio.wait_for(
+            client.chat.completions.create(
+                model="deepseek/deepseek-chat",
+                messages=messages,
+                max_tokens=150,
+                temperature=0.7,
+                extra_headers={
+                    "HTTP-Referer": "https://ai-mirror.app",
+                    "X-Title": "AI-Mirror-App",
+                },
+            ),
+            timeout=20,
         )
 
-        ai_text = response.choices[0].message.content
-        # Strip DeepSeek R1 <think>...</think> reasoning tags
-        ai_text = re.sub(r"<think>.*?</think>", "", ai_text, flags=re.DOTALL).strip()
+        ai_text = response.choices[0].message.content.strip()
         logger.info(f"AI RESPONSE: '{ai_text}'")
         print(f"🎉 AI RESPONSE: '{ai_text}'")
-        
+
         # Save assistant message
         await save_message_async(
             session=session,
@@ -147,13 +149,9 @@ async def generate_ai_response(session, user_id: int, user_text: str, emotion: s
             role="assistant",
             content=ai_text,
             rag_used=rag_used,
-            input_type="video"
+            input_type="video",
         )
-        
-        unsum_count = await get_unsummarized_count_async(str(session.id))
-        if unsum_count > 10:
-            asyncio.create_task(update_rolling_summary_async(str(session.id), user_id))
-        
+
         return ai_text
 
     except asyncio.TimeoutError:
@@ -180,19 +178,43 @@ class AudioProcessor(MediaStreamTrack):
         self.is_processing = False
         self.frame_count = 0
         self.silence_threshold = (
-            0.8  # Process after 0.8 seconds of silence (faster response)
+            1.5  # Increased to 1.5s to allow more natural speech pauses
         )
-        self.min_frames = 20  # Minimum frames (0.4 seconds) before processing
-        self.max_frames = 200  # Maximum buffer size (4 seconds - handles longer speech)
+        self.min_frames = (
+            25  # Increased to 0.5 seconds minimum for better speech capture
+        )
+        self.max_frames = 150  # Maximum buffer size (3 seconds)
+        self._vad_warned = False
         logger.info("🎤 AudioProcessor initialized with adaptive processing")
 
         # Start background task to check for silence
+        # asyncio.create_task(self._silence_checker())
+
+    async def start_silence_checker(self):
         asyncio.create_task(self._silence_checker())
 
     async def _silence_checker(self):
+
+        logger.info("Silence checker started")
         """Background task to check for silence and trigger processing"""
         while True:
+            logger.info(
+                "Silence checker loop: buffer=%d, is_processing=%s, last_audio_time=%s",
+                len(self.audio_buffer),
+                self.is_processing,
+                self.last_audio_time,
+            )
             await asyncio.sleep(0.3)  # Check every 300ms for faster response
+
+            # Diagnostic logging for condition checks
+            if self.is_processing:
+                logger.debug("[DIAG] Not processing: is_processing is True")
+            if not self.last_audio_time:
+                logger.debug("[DIAG] Not processing: last_audio_time is None")
+            if len(self.audio_buffer) < self.min_frames:
+                logger.debug(
+                    f"[DIAG] Not processing: buffer too small ({len(self.audio_buffer)} < {self.min_frames})"
+                )
 
             if (
                 not self.is_processing
@@ -206,11 +228,17 @@ class AudioProcessor(MediaStreamTrack):
                 # If enough silence has passed, process the buffer
                 if time_since_last_audio >= self.silence_threshold:
                     logger.info(
+                        "Silence checker: time_since_last_audio=%.2f, buffer=%d",
+                        time_since_last_audio,
+                        len(self.audio_buffer),
+                    )
+                    logger.info(
                         f"🔇 Detected {time_since_last_audio:.2f}s silence, processing {len(self.audio_buffer)} frames"
                     )
                     asyncio.create_task(self.process_audio())
 
     async def recv(self):
+        logger.info("recv: received audio frame, buffer now %d", len(self.audio_buffer))
         """Receive audio frames and buffer them"""
         frame = await self.track.recv()
 
@@ -234,8 +262,54 @@ class AudioProcessor(MediaStreamTrack):
 
         return frame
 
+    def _validate_transcript_for_response(self, text: str) -> str:
+        """Return sanitized transcript text if it looks valid, otherwise empty string."""
+        if not text:
+            return ""
+
+        clean = re.sub(r"\s+", " ", str(text)).strip()
+        if not clean:
+            return ""
+
+        lowered = clean.lower()
+        blocked_phrases = [
+            "transcribe the following",
+            "this is a conversation with an ai mental health assistant",
+            "the user may be expressing emotions",
+        ]
+        if any(p in lowered for p in blocked_phrases):
+            logger.warning(
+                "Dropping transcript due to blocked artifact phrase: '%s'", clean
+            )
+            return ""
+
+        # Keep responses aligned to user's expected language (English-only for now).
+        alpha_chars = [c for c in clean if c.isalpha()]
+        ascii_alpha = [c for c in alpha_chars if c.isascii()]
+        if alpha_chars and (len(ascii_alpha) / len(alpha_chars)) < 0.85:
+            logger.warning(
+                "Dropping transcript due to low English character ratio: '%s'", clean
+            )
+            return ""
+
+        words = re.findall(r"[A-Za-z']+", clean)
+        if not words:
+            return ""
+
+        # Reject obviously unstable repetitive artifacts.
+        if len(words) >= 4 and len(set(w.lower() for w in words)) == 1:
+            logger.warning("Dropping repetitive transcript artifact: '%s'", clean)
+            return ""
+
+        # Very short single-token garbage should not trigger the LLM.
+        if len(words) == 1 and len(words[0]) < 3:
+            return ""
+
+        return clean
+
     async def process_audio(self):
         """Process buffered audio and transcribe speech"""
+        logger.info("process_audio called, buffer size: %d", len(self.audio_buffer))
         if self.is_processing:
             return
 
@@ -259,26 +333,15 @@ class AudioProcessor(MediaStreamTrack):
 
             loop = asyncio.get_event_loop()
 
-            # --- Run all blocking I/O and ML inference in a thread ---
-            def _blocking_audio_pipeline(frames):
-                """Runs in a thread to avoid freezing the event loop."""
-                import wave
-                import speech_recognition as sr
+            # 1. Save frames to temp file and extract audio bytes (File I/O block)
+            def _save_frames(frames):
+                import tempfile
+                import av
 
-                results = {
-                    "voice_emotion": None,
-                    "text": None,
-                    "sentiment": None,
-                    "tmp_path": None,
-                }
-
-                # Step 1: Save to temporary WAV file
                 with tempfile.NamedTemporaryFile(
                     suffix=".wav", delete=False
                 ) as tmp_file:
                     tmp_path = tmp_file.name
-                    results["tmp_path"] = tmp_path
-
                 output = av.open(tmp_path, mode="w")
                 stream = output.add_stream("pcm_s16le", rate=16000, layout="mono")
                 for frame in frames:
@@ -287,82 +350,194 @@ class AudioProcessor(MediaStreamTrack):
                 for packet in stream.encode():
                     output.mux(packet)
                 output.close()
+                with open(tmp_path, "rb") as f:
+                    return f.read(), tmp_path
 
-                with wave.open(tmp_path, "rb") as wf:
-                    duration = wf.getnframes() / float(wf.getframerate())
-                    logger.info(
-                        f"✅ Audio captured: {duration:.2f}s, {len(frames)} frames"
-                    )
-
-                # Step 2: Voice emotion analysis
-                try:
-                    with open(tmp_path, "rb") as audio_file:
-                        audio_bytes = audio_file.read()
-
-                    if len(audio_bytes) >= 100:
-                        emotion_analyzer = get_audio_emotion_analyzer()
-                        results["voice_emotion"] = emotion_analyzer.analyze_audio(
-                            audio_bytes
-                        )
-                        logger.info(f"🎤 VOICE EMOTION: {results['voice_emotion']}")
-                except Exception as e:
-                    import traceback
-
-                    logger.error(
-                        f"❌ Voice emotion analysis error: {e}\n{traceback.format_exc()}"
-                    )
-
-                # Step 3: Speech-to-text with Google (blocking network call)
-                try:
-                    recognizer = sr.Recognizer()
-                    recognizer.energy_threshold = 300
-                    recognizer.dynamic_energy_threshold = True
-                    recognizer.pause_threshold = 0.8
-
-                    with sr.AudioFile(tmp_path) as source:
-                        recognizer.adjust_for_ambient_noise(source, duration=0.5)
-                        audio_data = recognizer.record(source)
-                        result = recognizer.recognize_google(
-                            audio_data, language="en-US", show_all=True
-                        )
-
-                        if result and "alternative" in result:
-                            text = result["alternative"][0]["transcript"]
-                            confidence = result["alternative"][0].get("confidence", 0)
-                            logger.info(
-                                f"🗣️ TRANSCRIBED: '{text}' (confidence: {confidence:.2f})"
-                            )
-                        else:
-                            text = recognizer.recognize_google(
-                                audio_data, language="en-US", show_all=False
-                            )
-                        results["text"] = text
-                        logger.info(f"🗣️ TRANSCRIBED TEXT: '{text}'")
-
-                        # Step 4: RoBERTa text emotion analysis via shared EmotionFusion service
-                        results["sentiment"] = analyze_text_emotion(text)
-                        logger.info(f"😊 TEXT EMOTION: {results['sentiment']}")
-
-                except sr.UnknownValueError:
-                    logger.warning("⚠️ Speech recognition could not understand audio")
-                except sr.RequestError as e:
-                    logger.error(f"❌ Google Speech Recognition error: {e}")
-                except ImportError:
-                    logger.warning("⚠️ SpeechRecognition not installed")
-                except Exception as e:
-                    logger.warning(f"⚠️ Speech recognition error: {e}")
-
-                return results
-
-            # Run blocking pipeline in thread (keeps event loop free for ICE)
-            results = await loop.run_in_executor(
-                None, _blocking_audio_pipeline, audio_frames
+            audio_bytes, tmp_path = await loop.run_in_executor(
+                None, _save_frames, audio_frames
             )
 
-            tmp_path = results.get("tmp_path")
+            logger.info(
+                f"✅ Audio captured: {len(audio_bytes)} bytes, {len(audio_frames)} frames"
+            )
 
-            # Send voice emotion to frontend (non-blocking, back on event loop)
-            voice_emotion = results.get("voice_emotion")
+            # 2. Concurrently run Voice Emotion Analysis and Ultra-Fast Whisper STT
+            def _analyze_voice(a_bytes):
+                try:
+                    from common.services.audio_emotion_analyzer import (
+                        get_audio_emotion_analyzer,
+                    )
+
+                    if len(a_bytes) >= 100:
+                        emotion_analyzer = get_audio_emotion_analyzer()
+                        return emotion_analyzer.analyze_audio(a_bytes)
+                except Exception as e:
+                    logger.error(f"❌ Voice emotion error: {e}")
+                return None
+
+            voice_emotion_task = loop.run_in_executor(None, _analyze_voice, audio_bytes)
+
+            # Use Groq Whisper (free, fast ~200ms) with audio preprocessing for better accuracy
+            def _transcribe_audio(wav_bytes):
+                from io import BytesIO
+                from pydub import AudioSegment
+                from common.utils.prompts import STT_CONTEXT_PROMPT as _STT_PROMPT
+
+                preprocessed_path = None
+                try:
+                    logger.info("Starting audio preprocessing")
+                    audio = AudioSegment.from_file(BytesIO(wav_bytes), format="wav")
+                    duration_sec = max(audio.duration_seconds, 0.0)
+
+                    # Drop very short or low-energy audio chunks to avoid random STT hallucinations.
+                    if duration_sec < 0.35:
+                        logger.info(
+                            "Skipping STT: audio too short (%.2fs)", duration_sec
+                        )
+                        return ""
+                    if audio.dBFS == float("-inf") or audio.dBFS < -42:
+                        logger.info(
+                            "Skipping STT: audio too quiet (dBFS=%.2f)", audio.dBFS
+                        )
+                        return ""
+
+                    # VAD gate: run speech detection before calling STT to avoid hallucinations.
+                    audio_for_vad = (
+                        audio.set_frame_rate(16000).set_channels(1).set_sample_width(2)
+                    )
+                    frame_ms = 30
+                    frame_bytes = int(16000 * 2 * (frame_ms / 1000.0))
+                    raw = audio_for_vad.raw_data
+                    total_frames = len(raw) // frame_bytes
+                    voiced_frames = 0
+
+                    try:
+                        import webrtcvad
+
+                        vad = webrtcvad.Vad(2)
+                        for i in range(total_frames):
+                            frame = raw[i * frame_bytes : (i + 1) * frame_bytes]
+                            if len(frame) == frame_bytes and vad.is_speech(
+                                frame, 16000
+                            ):
+                                voiced_frames += 1
+
+                        voiced_ratio = (
+                            (voiced_frames / total_frames) if total_frames else 0.0
+                        )
+                        logger.info(
+                            "VAD result: voiced_frames=%d total_frames=%d voiced_ratio=%.2f",
+                            voiced_frames,
+                            total_frames,
+                            voiced_ratio,
+                        )
+                        # Keep threshold conservative enough to remove noise but not miss soft speech.
+                        if voiced_frames < 2 or voiced_ratio < 0.12:
+                            logger.info("Skipping STT: insufficient detected speech")
+                            return ""
+                    except Exception as vad_error:
+                        if not self._vad_warned:
+                            logger.warning(
+                                "webrtcvad unavailable or failed (%s). Falling back to energy-only gating.",
+                                vad_error,
+                            )
+                            self._vad_warned = True
+
+                    audio = audio.normalize()
+                    # Comment out silence stripping for debugging
+                    # audio = audio.strip_silence(silence_len=300, silence_thresh=-40, padding=100)
+                    if audio.channels > 1:
+                        audio = audio.set_channels(1)
+
+                    tmp = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
+                    audio.export(tmp.name, format="mp3")
+                    preprocessed_path = tmp.name
+                    tmp.close()
+                    logger.info(f"Audio preprocessed and saved to {preprocessed_path}")
+
+                    from openai import OpenAI as GroqOpenAI
+                    from django.conf import settings as django_settings
+
+                    groq_client = GroqOpenAI(
+                        api_key=django_settings.GROQ_API_KEY,
+                        base_url="https://api.groq.com/openai/v1",
+                    )
+                    logger.info("Calling Whisper API")
+                    with open(preprocessed_path, "rb") as f:
+                        request_kwargs = {
+                            "model": "whisper-large-v3-turbo",
+                            "file": f,
+                            "response_format": "text",
+                            "temperature": 0.0,
+                            "language": "en",
+                        }
+                        # Keep prompt optional; avoid long prompt leakage into transcript output.
+                        if _STT_PROMPT:
+                            request_kwargs["prompt"] = _STT_PROMPT
+
+                        response = groq_client.audio.transcriptions.create(
+                            **request_kwargs
+                        )
+                    logger.info(f"📝 Whisper raw response: {response}")
+                    result = (
+                        response
+                        if isinstance(response, str)
+                        else getattr(response, "text", "")
+                    )
+
+                    # Normalize and clean known prompt-leak artifacts.
+                    clean_text = re.sub(r"\s+", " ", str(result)).strip()
+                    prompt_artifacts = [
+                        "this is a conversation with an ai mental health assistant",
+                        "the user may be expressing emotions",
+                        "transcribe the following english speech",
+                        "transcribe the following",
+                    ]
+                    clean_lower = clean_text.lower()
+                    for artifact in prompt_artifacts:
+                        if artifact in clean_lower:
+                            clean_text = re.sub(
+                                artifact, "", clean_text, flags=re.IGNORECASE
+                            ).strip(" .,:;-")
+                            clean_lower = clean_text.lower()
+
+                    # Reject highly improbable transcripts for the audio duration.
+                    words = re.findall(r"[a-zA-Z']+", clean_text)
+                    if duration_sec > 0 and (len(words) / duration_sec) > 6.0:
+                        logger.warning(
+                            "Dropping STT output due to improbable speech rate: words=%d duration=%.2fs text='%s'",
+                            len(words),
+                            duration_sec,
+                            clean_text,
+                        )
+                        return ""
+
+                    if not clean_text:
+                        return ""
+
+                    logger.info(f"📝 Whisper transcription result: '{result}'")
+                    logger.info(f"🧹 Whisper cleaned transcript: '{clean_text}'")
+                    return clean_text
+                except Exception as e:
+                    logger.error(f"❌ STT Groq Whisper Error: {e}", exc_info=True)
+                    return ""
+                finally:
+                    if preprocessed_path and os.path.exists(preprocessed_path):
+                        try:
+                            os.unlink(preprocessed_path)
+                        except Exception:
+                            pass
+
+            # stt_task = loop.run_in_executor(None, _transcribe_audio, tmp_path)
+            stt_task = loop.run_in_executor(None, _transcribe_audio, audio_bytes)
+
+            voice_emotion, text = await asyncio.gather(voice_emotion_task, stt_task)
+            text = self._validate_transcript_for_response(text)
+
+            logger.info(f"🎤 VOICE EMOTION: {voice_emotion}")
+            logger.info(f"🗣️ TRANSCRIBED TEXT: '{text}'")
+
+            # 3. Send voice emotion to frontend
             if voice_emotion and not voice_emotion.get("error"):
                 await self.consumer.send(
                     text_data=json.dumps(
@@ -376,13 +551,11 @@ class AudioProcessor(MediaStreamTrack):
                     )
                 )
 
-            # ─── Emotion Fusion ───────────────────────────────────────────────
-            # Fuse face (from global_emotions WS) + voice + text into one emotion
-            sentiment_result = results.get("sentiment")
+            # 4. Emotion Fusion with face + voice (text emotion runs concurrently with LLM)
             fusion_result = self.consumer.fusion_service.fuse(
                 face_emotion=self.consumer.face_emotion,
                 voice_emotion=voice_emotion,
-                text_emotion=sentiment_result,
+                text_emotion=None,  # text joins concurrently below
             )
             fused_emotion = fusion_result["emotion"]
             logger.info(
@@ -390,7 +563,7 @@ class AudioProcessor(MediaStreamTrack):
                 f"from {fusion_result['modalities_used']}"
             )
 
-            # Send fused emotion to frontend
+            # Send fused emotion to frontend immediately
             await self.consumer.send(
                 text_data=json.dumps(
                     {
@@ -405,11 +578,40 @@ class AudioProcessor(MediaStreamTrack):
                 )
             )
 
-            # Send transcript + AI response (using fused emotion for prompt)
-            text = results.get("text")
-            if text and sentiment_result:
-                # generate_ai_response is already async (uses aiohttp)
-                ai_response = await generate_ai_response(self.consumer.db_session, self.consumer.user_id, text, fused_emotion)
+            # 5. Text emotion + AI response concurrently ⚡ (saves ~100-300ms per turn)
+            if text and len(text.strip()) > 1 and text not in ["...", "STT FAILED"]:
+                from EmotionFusion.services.text_emotion_service import (
+                    analyze_text_emotion,
+                )
+
+                text_emotion_task = loop.run_in_executor(
+                    None, analyze_text_emotion, text
+                )
+                llm_task = generate_ai_response(
+                    self.consumer.db_session, self.consumer.user_id, text, fused_emotion
+                )
+                ai_response = await llm_task
+                try:
+                    sentiment_result = await asyncio.wait_for(
+                        text_emotion_task, timeout=1.5
+                    )
+                except asyncio.TimeoutError:
+                    logger.warning("Text emotion timed out; using neutral fallback")
+                    sentiment_result = {
+                        "emotion": "neutral",
+                        "confidence": 0.0,
+                        "error": "timeout",
+                    }
+                except Exception as e:
+                    logger.warning(
+                        "Text emotion failed (%s); using neutral fallback", e
+                    )
+                    sentiment_result = {
+                        "emotion": "neutral",
+                        "confidence": 0.0,
+                        "error": str(e),
+                    }
+                logger.info(f"😊 TEXT EMOTION: {sentiment_result}")
                 logger.info(f"🤖 AI RESPONSE (fused={fused_emotion}): '{ai_response}'")
 
                 await self.consumer.send(
@@ -426,6 +628,24 @@ class AudioProcessor(MediaStreamTrack):
                 )
                 logger.info(
                     "✅ Transcript, fused emotion, and AI response sent to frontend"
+                )
+            else:
+                # Silent/noise — reset frontend state without triggering TTS
+                await self.consumer.send(
+                    text_data=json.dumps(
+                        {
+                            "type": "transcript",
+                            "text": "",
+                            "sentiment": {"emotion": "neutral", "confidence": 0.0},
+                            "fused_emotion": fused_emotion,
+                            "ai_response": "",  # ← empty: do NOT trigger TTS
+                            "timestamp": asyncio.get_event_loop().time(),
+                        }
+                    )
+                )
+                logger.info(
+                    "🔇 Silent/noise/filtered transcript — no response. text='%s'",
+                    text,
                 )
 
             # Clean up temp file
@@ -463,19 +683,23 @@ class WebRTCConsumer(AsyncWebsocketConsumer):
         else:
             from django.contrib.auth import get_user_model
             from django.db import connection
+
             # Find the first valid user in the sync loop
             def get_fallback_user():
                 User = get_user_model()
                 first_user = User.objects.first()
                 return first_user.id if first_user else 1
-            
+
             import asgiref.sync
+
             self.user_id = await asgiref.sync.sync_to_async(get_fallback_user)()
 
         self.db_session = await get_or_create_video_session(self.user_id)
 
         await self.accept()
-        logger.info(f"✅ WebRTC Consumer connected: {self.channel_name} - DB Session: {self.db_session.id}")
+        logger.info(
+            f"✅ WebRTC Consumer connected: {self.channel_name} - DB Session: {self.db_session.id}"
+        )
 
     async def disconnect(self, close_code):
         await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
@@ -484,7 +708,9 @@ class WebRTCConsumer(AsyncWebsocketConsumer):
         if hasattr(self, "db_session") and self.db_session:
             try:
                 await end_session_and_embed_async(self.db_session, self.user_id)
-                print(f"✅ Video session {self.db_session.id} summarized and embedded to FAISS.")
+                print(
+                    f"✅ Video session {self.db_session.id} summarized and embedded to FAISS."
+                )
             except Exception as e:
                 print(f"❌ Failed to summarize video session on disconnect: {e}")
 
@@ -563,6 +789,15 @@ class WebRTCConsumer(AsyncWebsocketConsumer):
                     # Wrap audio track with processor
                     audio_processor = AudioProcessor(track, self)
                     logger.info("✅ AudioProcessor created and ready to receive frames")
+
+                    # Start silence checker with exception logging
+                    try:
+                        await audio_processor.start_silence_checker()
+                        logger.info("✅ Silence checker started successfully")
+                    except Exception as e:
+                        logger.error(
+                            f"❌ Failed to start silence checker: {e}", exc_info=True
+                        )
 
                     # Start consuming audio frames
                     asyncio.create_task(self._consume_audio_track(audio_processor))

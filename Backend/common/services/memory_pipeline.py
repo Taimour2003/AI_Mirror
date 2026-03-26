@@ -14,7 +14,6 @@ from asgiref.sync import sync_to_async
 from EmotionFusion.services.text_emotion_service import analyze_text_emotion
 from TextProcessing.models import Message, Session, SessionSummary
 from common.services.memory_store import get_memory_store
-from common.utils.prompts import get_psychology_scope_lock
 
 logger = logging.getLogger(__name__)
 
@@ -66,9 +65,9 @@ def save_message(
     )
 
 
-def get_last_messages(session_id: str, limit: int = 15) -> List[Message]:
+def get_last_messages(session_id: str, limit: int = 10) -> List[Message]:
     recent = list(
-        Message.objects.filter(session_id=session_id, is_summarized=False)
+        Message.objects.filter(session_id=session_id)
         .order_by("-created_at", "-id")[:limit]
     )
     recent.reverse()
@@ -118,11 +117,10 @@ def retrieve_memories(user_id: int, text: str, emotion: Dict[str, Any], k: int =
     return memories
 
 
-def build_prompt(stm: List[Message], memories: List[Dict[str, Any]], user_input: str, rolling_summary: Optional[str] = None) -> List[Dict[str, str]]:
+def build_prompt(stm: List[Message], memories: List[Dict[str, Any]], user_input: str) -> List[Dict[str, str]]:
     system_prompt = (
         "You are an empathetic AI assistant helping the user reflect on their emotions. "
         "Respond clearly, naturally, and concisely."
-        + get_psychology_scope_lock()
     )
 
     stm_lines = [f"{msg.role}: {msg.content}" for msg in stm]
@@ -130,16 +128,10 @@ def build_prompt(stm: List[Message], memories: List[Dict[str, Any]], user_input:
 
     memory_block = "\n".join([f"- {item['summary']}" for item in memories[:3]])
 
-    blocks = []
-    if rolling_summary:
-        blocks.append(f"Previous Conversation Summary:\n{rolling_summary}")
-    
-    blocks.append(f"Conversation:\n{stm_block}")
-
     if memory_block:
-        blocks.append(f"Relevant past reflections:\n{memory_block}")
-
-    context_block = "\n\n".join(blocks)
+        context_block = f"Conversation:\n{stm_block}\n\nRelevant past reflections:\n{memory_block}"
+    else:
+        context_block = f"Conversation:\n{stm_block}"
 
     return [
         {"role": "system", "content": system_prompt},
@@ -249,19 +241,14 @@ def process_message(session: Session, user_id: int, content: str, input_type: st
             input_type=input_type,
         )
 
-        stm = get_last_messages(str(session.id), limit=15)
-        
-        rolling_summary_text = None
-        summary_obj = SessionSummary.objects.filter(session_id=session.id).first()
-        if summary_obj:
-            rolling_summary_text = summary_obj.summary
+        stm = get_last_messages(str(session.id), limit=10)
 
         rag_used = should_trigger_rag(text, emotion, stm)
         memories: List[Dict[str, Any]] = []
         if rag_used:
             memories = retrieve_memories(user_id=user_id, text=text, emotion=emotion, k=3)
 
-        prompt = build_prompt(stm=stm, memories=memories, user_input=text, rolling_summary=rolling_summary_text)
+        prompt = build_prompt(stm=stm, memories=memories, user_input=text)
         assistant_text = generate_response(prompt, emotion)
 
         elapsed_ms = int((time.perf_counter() - start) * 1000)
@@ -275,11 +262,6 @@ def process_message(session: Session, user_id: int, content: str, input_type: st
             input_type="text",
             metadata={"response_time_ms": elapsed_ms},
         )
-
-    stm_count = Message.objects.filter(session_id=session.id, is_summarized=False).count()
-    if stm_count > 10:
-        import threading
-        threading.Thread(target=update_rolling_summary, args=(str(session.id), user_id)).start()
 
     return {
         "assistant_response": assistant_text,
@@ -353,94 +335,10 @@ def end_session_and_embed(session: Session, user_id: int) -> Dict[str, Any]:
         "vector_saved": bool(vector_saved),
     }
 
-def update_rolling_summary(session_id: str, user_id: int, flush_all: bool = False):
-    from django.db import transaction
-    
-    unsummarized = list(Message.objects.filter(session_id=session_id, is_summarized=False).order_by("created_at", "id"))
-    
-    # Needs a threshold unless we are ending the session and flushing all messages
-    if not flush_all and len(unsummarized) <= 6:
-        return
-
-    to_summarize = unsummarized if flush_all else unsummarized[:-4]
-    if not to_summarize:
-        return
-    
-    summary_obj = SessionSummary.objects.filter(session_id=session_id).first()
-    existing_summary = summary_obj.summary if summary_obj else None
-
-    transcript = _serialize_summary(to_summarize)
-    system_instruction = (
-        "Summarize the user's emotional patterns and key conversational points from this session block. "
-        "Keep it concise (2-4 sentences) and clinically neutral. "
-        "Retain important facts, names, and reasons for the user's emotion."
-    )
-    
-    if existing_summary:
-        content = f"Previous Summary:\n{existing_summary}\n\nNew Messages to incorporate:\n{transcript}"
-        system_instruction += " Combine the Previous Summary with the New Messages to create a single updated summary."
-    else:
-        content = f"Messages to summarize:\n{transcript}"
-    
-    prompt = [
-        {"role": "system", "content": system_instruction},
-        {"role": "user", "content": content}
-    ]
-    
-    emotion_counts = {}
-    for msg in to_summarize:
-        if msg.role == "user" and msg.emotion_primary:
-            emotion_counts[msg.emotion_primary] = emotion_counts.get(msg.emotion_primary, 0) + 1
-    dominant_emotion = max(emotion_counts.items(), key=lambda x: x[1])[0] if emotion_counts else "neutral"
-
-    new_summary_text = generate_response(prompt, {"primary": dominant_emotion, "scores": {dominant_emotion: 1.0}})
-    
-    with transaction.atomic():
-        if summary_obj:
-            summary_obj.summary = new_summary_text
-            summary_obj.dominant_emotion = dominant_emotion
-            summary_obj.save(update_fields=["summary", "dominant_emotion"])
-        else:
-            summary_obj = SessionSummary.objects.create(
-                session=Session.objects.get(id=session_id),
-                user_id=user_id,
-                summary=new_summary_text,
-                dominant_emotion=dominant_emotion,
-                emotion_summary={},
-                embedded=False
-            )
-            
-        vector_saved = get_memory_store().add_summary(
-            summary_text=f"{new_summary_text}\nDominant emotion: {dominant_emotion}",
-            metadata={
-                "user_id": user_id,
-                "session_id": str(session_id),
-                "summary": new_summary_text,
-                "emotion": dominant_emotion,
-                "created_at": timezone.now().isoformat(),
-            },
-        )
-        if vector_saved:
-            summary_obj.embedded = True
-            summary_obj.save(update_fields=["embedded"])
-            
-        message_ids = [msg.id for msg in to_summarize]
-        Message.objects.filter(id__in=message_ids).update(is_summarized=True)
-
-def get_rolling_summary(session_id: str) -> Optional[str]:
-    summary_obj = SessionSummary.objects.filter(session_id=session_id).first()
-    return summary_obj.summary if summary_obj else None
-
-def get_unsummarized_count(session_id: str) -> int:
-    return Message.objects.filter(session_id=session_id, is_summarized=False).count()
-
 # ─── Async Wrappers for WebSockets (Voice/Video) ─────────────────────────────
 save_message_async = sync_to_async(save_message, thread_sensitive=True)
 get_last_messages_async = sync_to_async(get_last_messages, thread_sensitive=True)
 should_trigger_rag_async = sync_to_async(should_trigger_rag, thread_sensitive=True)
 retrieve_memories_async = sync_to_async(retrieve_memories, thread_sensitive=True)
 end_session_and_embed_async = sync_to_async(end_session_and_embed, thread_sensitive=True)
-update_rolling_summary_async = sync_to_async(update_rolling_summary, thread_sensitive=True)
-get_rolling_summary_async = sync_to_async(get_rolling_summary, thread_sensitive=True)
-get_unsummarized_count_async = sync_to_async(get_unsummarized_count, thread_sensitive=True)
 

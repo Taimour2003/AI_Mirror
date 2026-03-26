@@ -17,6 +17,7 @@ torch>=2.0.0
 sentencepiece
 SpeechRecognition>=3.10.0
 openai
+webrtcvad-wheels>=2.0.14
 faiss-cpu
 
 # Audio Emotion Detection

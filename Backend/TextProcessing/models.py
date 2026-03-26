@@ -42,7 +42,6 @@ class Message(models.Model):
 	emotion_primary = models.CharField(max_length=100, null=True, blank=True)
 	emotion_scores = models.JSONField(null=True, blank=True)
 	rag_used = models.BooleanField(default=False)
-	is_summarized = models.BooleanField(default=False)
 	metadata = models.JSONField(default=dict, blank=True)
 	created_at = models.DateTimeField(auto_now_add=True)
 

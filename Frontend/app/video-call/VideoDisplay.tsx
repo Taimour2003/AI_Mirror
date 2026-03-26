@@ -60,6 +60,50 @@ export default function VideoDisplay({
   const animationFrameRef = useRef<number | null>(null);
   const emotionHeartbeatRef = useRef<NodeJS.Timeout | null>(null);
   const signallingHeartbeatRef = useRef<NodeJS.Timeout | null>(null);
+  const isEndingCallRef = useRef<boolean>(false);
+
+  const stopAllCallOutputs = () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsAISpeaking(false);
+    setIsProcessing(false);
+  };
+
+  const handleEndCallClick = () => {
+    isEndingCallRef.current = true;
+    stopAllCallOutputs();
+
+    if (emotionHeartbeatRef.current) {
+      clearInterval(emotionHeartbeatRef.current);
+      emotionHeartbeatRef.current = null;
+    }
+    if (signallingHeartbeatRef.current) {
+      clearInterval(signallingHeartbeatRef.current);
+      signallingHeartbeatRef.current = null;
+    }
+
+    if (emotionWsRef.current) {
+      emotionWsRef.current.close();
+      emotionWsRef.current = null;
+    }
+    if (signallingWsRef.current) {
+      signallingWsRef.current.close();
+      signallingWsRef.current = null;
+    }
+
+    if (pcRef.current) {
+      pcRef.current.close();
+      pcRef.current = null;
+    }
+
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+
+    onEndCall();
+  };
 
   // Helper function to process queued ICE candidates
   const processQueuedCandidates = async () => {
@@ -250,7 +294,7 @@ export default function VideoDisplay({
             emotionHeartbeatRef.current = null;
           }
 
-          if (isMounted) {
+          if (isMounted && !isEndingCallRef.current) {
             setTimeout(() => setupEmotionWebSocket(), 3000);
           }
         };
@@ -353,7 +397,10 @@ export default function VideoDisplay({
               console.log("🎭 Sentiment:", msg.sentiment);
               console.log("🤖 AI Response:", msg.ai_response);
               setIsProcessing(false);
-              setTranscript(msg.text);
+              // Keep the last valid spoken text visible; ignore empty/noise reset packets.
+              if (typeof msg.text === "string" && msg.text.trim().length > 0) {
+                setTranscript(msg.text.trim());
+              }
               // Prefer fused emotion (face+voice+text) if available, else fall back to text-only sentiment
               if (msg.fused_emotion && msg.sentiment && !msg.sentiment.error) {
                 setSentiment({
@@ -441,7 +488,7 @@ export default function VideoDisplay({
             signallingHeartbeatRef.current = null;
           }
 
-          if (isMounted) {
+          if (isMounted && !isEndingCallRef.current) {
             setTimeout(() => setupSignallingWebSocket(stream), 3000);
           }
         };
@@ -612,6 +659,8 @@ export default function VideoDisplay({
       // 🧹 Cleanup - mark component as unmounted
       console.log("🧹 VideoDisplay cleanup running...");
       isMounted = false;
+      isEndingCallRef.current = true;
+      stopAllCallOutputs();
 
       // Stop animation frames
       if (animationFrameRef.current) {
@@ -702,7 +751,7 @@ export default function VideoDisplay({
             )}
           </div>
           <button
-            onClick={onEndCall}
+            onClick={handleEndCallClick}
             className="px-8 py-3 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-xl font-semibold hover:from-red-600 hover:to-red-700 transition-all transform hover:scale-105 shadow-lg"
           >
             End Call
@@ -994,7 +1043,9 @@ export default function VideoDisplay({
                 {sentiment && (
                   <div className="mt-4 p-3 bg-black/30 rounded-lg border border-green-400/30">
                     <p className="text-xs text-green-300 font-semibold mb-2">
-                      {isFusedEmotion ? "🔀 Fused Emotion (Face + Voice + Text)" : "🎭 Sentiment Analysis (RoBERTa Model)"}
+                      {isFusedEmotion
+                        ? "🔀 Fused Emotion (Face + Voice + Text)"
+                        : "🎭 Sentiment Analysis (RoBERTa Model)"}
                     </p>
                     <div className="flex items-center gap-3">
                       <span

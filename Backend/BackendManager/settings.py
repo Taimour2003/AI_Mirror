@@ -189,4 +189,8 @@ OPENROUTER_API_KEY = env(
     default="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",
 )
 
+# Groq API key — used for fast free Whisper STT (whisper-large-v3-turbo)
+# Get your free key at: https://console.groq.com/
+GROQ_API_KEY = env("GROQ_API_KEY", default="")
+
 INTERNAL_API_KEY = env("INTERNAL_API_KEY", default="dev-internal-api-key")

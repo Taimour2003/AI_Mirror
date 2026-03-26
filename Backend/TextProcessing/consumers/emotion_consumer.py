@@ -53,7 +53,7 @@ class EmotionConsumer(AsyncWebsocketConsumer):
             if not emotion:
                 return
 
-            logger.info(f"Face emotion received: {emotion} ({confidence}%)")
+            logger.debug(f"Face emotion received: {emotion} ({confidence}%)")
 
             # Broadcast to all consumers subscribed to global_emotions group
             # (VoiceCallConsumer and WebRTCConsumer will receive this via emotion_update handler)
@@ -71,3 +71,9 @@ class EmotionConsumer(AsyncWebsocketConsumer):
             logger.error(f"Invalid JSON in emotion receive: {e}")
         except Exception as e:
             logger.error(f"Error in emotion receive: {e}", exc_info=True)
+
+    async def emotion_update(self, event: dict) -> None:
+        """Handle incoming emotion updates from channel layer."""
+        # This consumer only receives from its frontend and sends to the group.
+        # It doesn't need to send the group events back to its own frontend.
+        pass
