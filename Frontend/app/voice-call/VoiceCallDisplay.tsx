@@ -46,6 +46,7 @@ export default function VoiceCallDisplay({
     };
   } | null>(null);
   const [aiResponse, setAiResponse] = useState<string>("");
+  const [isRetrievingMemories, setIsRetrievingMemories] = useState(false);
   const [isAISpeaking, setIsAISpeaking] = useState(false);
   const [connectionStatus, setConnectionStatus] =
     useState<string>("Connecting...");
@@ -304,6 +305,7 @@ export default function VoiceCallDisplay({
 
             // Clear previous partial transcript when new speech starts
             setPartialTranscript("");
+            setIsRetrievingMemories(false);
             setIsProcessing(true);
           } else if (msg.type === "transcript") {
             console.log("📝 Real-time transcript received:", msg.text);
@@ -336,37 +338,50 @@ export default function VoiceCallDisplay({
 
             // Handle AI response with text-to-speech
             if (msg.ai_response) {
-              setAiResponse(msg.ai_response);
-              setIsAISpeaking(true);
+              const speakAiResponse = () => {
+                setAiResponse(msg.ai_response);
+                setIsAISpeaking(true);
 
-              // Use browser's Web Speech API for text-to-speech
-              // Cancel any in-flight utterance to avoid overlap/interrupted errors.
-              if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
-                window.speechSynthesis.cancel();
-              }
-
-              const utterance = new SpeechSynthesisUtterance(msg.ai_response);
-              utterance.rate = 0.9;
-              utterance.pitch = 1.0;
-              utterance.volume = 1.0;
-
-              utterance.onend = () => {
-                setIsAISpeaking(false);
-              };
-
-              utterance.onerror = (event) => {
-                const ttsError = (event as SpeechSynthesisErrorEvent)?.error;
-                if (!ttsError || ttsError === "canceled" || ttsError === "interrupted") {
-                  console.warn("ℹ️ Text-to-speech interrupted/canceled");
-                  setIsAISpeaking(false);
-                  return;
+                // Use browser's Web Speech API for text-to-speech
+                // Cancel any in-flight utterance to avoid overlap/interrupted errors.
+                if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                  window.speechSynthesis.cancel();
                 }
 
-                console.error("❌ Text-to-speech error:", ttsError, event);
-                setIsAISpeaking(false);
+                const utterance = new SpeechSynthesisUtterance(msg.ai_response);
+                utterance.rate = 0.9;
+                utterance.pitch = 1.0;
+                utterance.volume = 1.0;
+
+                utterance.onend = () => {
+                  setIsAISpeaking(false);
+                };
+
+                utterance.onerror = (event) => {
+                  const ttsError = (event as SpeechSynthesisErrorEvent)?.error;
+                  if (!ttsError || ttsError === "canceled" || ttsError === "interrupted") {
+                    console.warn("ℹ️ Text-to-speech interrupted/canceled");
+                    setIsAISpeaking(false);
+                    return;
+                  }
+
+                  console.error("❌ Text-to-speech error:", ttsError, event);
+                  setIsAISpeaking(false);
+                };
+
+                window.speechSynthesis.speak(utterance);
               };
 
-              window.speechSynthesis.speak(utterance);
+              if (msg.rag_used) {
+                setIsRetrievingMemories(true);
+                window.setTimeout(() => {
+                  setIsRetrievingMemories(false);
+                  speakAiResponse();
+                }, 500);
+              } else {
+                setIsRetrievingMemories(false);
+                speakAiResponse();
+              }
             }
 
             // Auto-clear transcript after 30 seconds to keep display fresh
@@ -403,6 +418,7 @@ export default function VoiceCallDisplay({
               aiText &&
               aiText !== "AI Status: Connected. Please speak to me!"
             ) {
+              setIsRetrievingMemories(false);
               setAiResponse(aiText);
               setIsAISpeaking(true);
 
@@ -489,6 +505,7 @@ export default function VoiceCallDisplay({
           } else if (msg.type === "error") {
             console.error("❌ Error from backend:", msg.message);
             setIsProcessing(false);
+            setIsRetrievingMemories(false);
           }
         } catch (err) {
           console.error("❌ Error handling signalling message:", err);
@@ -795,7 +812,8 @@ export default function VoiceCallDisplay({
               transcript ||
               isProcessing ||
               aiResponse ||
-              voiceEmotion) && (
+              voiceEmotion ||
+              isRetrievingMemories) && (
               <div className="max-w-md px-6 py-4 bg-white/80 backdrop-blur-sm border border-neutral-200 rounded-xl shadow-sm mt-4">
                 <div className="flex items-center gap-2 mb-2">
                   {isProcessing && !partialTranscript ? (
@@ -1035,6 +1053,15 @@ export default function VoiceCallDisplay({
                         )}
                       </div>
                     </div>
+                  </div>
+                )}
+
+                {isRetrievingMemories && (
+                  <div className="mt-3 pt-3 border-t border-neutral-200">
+                    <p className="text-xs text-amber-600 mb-2 flex items-center gap-2 font-semibold">
+                      <span className="inline-block w-1.5 h-1.5 bg-amber-500 rounded-full animate-pulse"></span>
+                      Retrieving memories...
+                    </p>
                   </div>
                 )}
 

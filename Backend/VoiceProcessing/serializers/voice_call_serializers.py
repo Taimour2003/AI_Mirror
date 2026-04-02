@@ -77,7 +77,7 @@ class TranscriptSerializer:
     """Serializer for outgoing transcript messages"""
 
     @staticmethod
-    def serialize(text: str, timestamp: float) -> Dict[str, Any]:
+    def serialize(text: str, timestamp: float, rag_used: bool = False) -> Dict[str, Any]:
         """
         Serialize transcript data for sending to client
 
@@ -91,6 +91,7 @@ class TranscriptSerializer:
         return {
             "type": "transcript",
             "text": text,
+            "rag_used": rag_used,
             "timestamp": timestamp,
         }
 

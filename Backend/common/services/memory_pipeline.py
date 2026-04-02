@@ -5,14 +5,14 @@ import time
 from typing import Dict, List, Any, Optional
 
 from django.conf import settings
-from django.db import transaction
+from django.db import transaction, connection
 from django.utils import timezone
 
 from openai import OpenAI
 from asgiref.sync import sync_to_async
 
 from EmotionFusion.services.text_emotion_service import analyze_text_emotion
-from TextProcessing.models import Message, Session, SessionSummary
+from textProcessing.models import Message, Session, SessionSummary
 from common.services.memory_store import get_memory_store
 
 logger = logging.getLogger(__name__)
@@ -63,6 +63,23 @@ def save_message(
         rag_used=rag_used,
         metadata=metadata or {},
     )
+
+
+def _set_session_rag_summary_written(session_id: str, written: bool) -> None:
+    """Persist RAG summary write status if the column exists on sessions table."""
+    try:
+        with connection.cursor() as cursor:
+            columns = connection.introspection.get_table_description(cursor, "sessions")
+            column_names = {col.name for col in columns}
+            if "rag_summary_written" not in column_names:
+                return
+
+            cursor.execute(
+                "UPDATE sessions SET rag_summary_written = %s WHERE id = %s",
+                [bool(written), str(session_id)],
+            )
+    except Exception as error:
+        logger.warning("Unable to persist rag_summary_written for session %s: %s", session_id, error)
 
 
 def get_last_messages(session_id: str, limit: int = 10) -> List[Message]:
@@ -119,8 +136,10 @@ def retrieve_memories(user_id: int, text: str, emotion: Dict[str, Any], k: int =
 
 def build_prompt(stm: List[Message], memories: List[Dict[str, Any]], user_input: str) -> List[Dict[str, str]]:
     system_prompt = (
-        "You are an empathetic AI assistant helping the user reflect on their emotions. "
-        "Respond clearly, naturally, and concisely."
+        "You are a mental health and psychology support assistant using therapy-informed communication. "
+        "Answer the user's direct question first, then offer emotional support when relevant. "
+        "Do not force a therapeutic frame for every message. "
+        "Use plain, natural language, avoid canned empathy loops, and keep replies concise."
     )
 
     stm_lines = [f"{msg.role}: {msg.content}" for msg in stm]
@@ -145,10 +164,7 @@ def generate_response(prompt_messages: List[Dict[str, str]], emotion: Dict[str, 
     model = "openai/gpt-4o-mini"
 
     if not api_key:
-        return (
-            f"I can hear {emotion.get('primary', 'emotion')} coming through. "
-            "Can you share a bit more about what triggered this feeling today?"
-        )
+        return "I want to help. Share a bit more detail and I will respond directly."
 
     try:
         client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=api_key)
@@ -162,10 +178,7 @@ def generate_response(prompt_messages: List[Dict[str, str]], emotion: Dict[str, 
         return message.strip() or "I'm here with you. Tell me more."
     except Exception as error:
         logger.warning("LLM response failed: %s", error)
-        return (
-            f"It sounds like you're feeling {emotion.get('primary', 'something intense')}. "
-            "I’m here to listen—what feels most difficult right now?"
-        )
+        return "I hit a temporary issue. Try again in one sentence and I will give a direct answer."
 
 
 def _serialize_summary(messages: List[Message]) -> str:
@@ -284,9 +297,23 @@ def end_session_and_embed(session: Session, user_id: int) -> Dict[str, Any]:
                 for item in store.metadata.values()
             )
 
-        if summary.embedded and not vector_saved:
-            summary.embedded = False
+        if not vector_saved:
+            vector_saved = get_memory_store().add_summary(
+                summary_text=f"{summary.summary}\nDominant emotion: {summary.dominant_emotion}",
+                metadata={
+                    "user_id": user_id,
+                    "session_id": str(session.id),
+                    "summary": summary.summary,
+                    "emotion": summary.dominant_emotion,
+                    "created_at": timezone.now().isoformat(),
+                },
+            )
+
+        if summary.embedded != bool(vector_saved):
+            summary.embedded = bool(vector_saved)
             summary.save(update_fields=["embedded"])
+
+        _set_session_rag_summary_written(str(session.id), bool(vector_saved))
 
         return {
             "session_id": str(session.id),
@@ -295,6 +322,7 @@ def end_session_and_embed(session: Session, user_id: int) -> Dict[str, Any]:
             "emotion_summary": summary.emotion_summary,
             "embedded": summary.embedded,
             "vector_saved": vector_saved,
+            "rag_summary_written": bool(vector_saved),
         }
 
     messages = list(Message.objects.filter(session_id=session.id).order_by("created_at", "id"))
@@ -322,6 +350,7 @@ def end_session_and_embed(session: Session, user_id: int) -> Dict[str, Any]:
 
     session_summary.embedded = bool(vector_saved)
     session_summary.save(update_fields=["embedded"])
+    _set_session_rag_summary_written(str(session.id), bool(vector_saved))
 
     session.ended_at = timezone.now()
     session.save(update_fields=["ended_at"])
@@ -333,6 +362,7 @@ def end_session_and_embed(session: Session, user_id: int) -> Dict[str, Any]:
         "emotion_summary": session_summary.emotion_summary,
         "embedded": session_summary.embedded,
         "vector_saved": bool(vector_saved),
+        "rag_summary_written": bool(vector_saved),
     }
 
 # ─── Async Wrappers for WebSockets (Voice/Video) ─────────────────────────────

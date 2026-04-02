@@ -17,12 +17,15 @@ import {
   FileText,
   Sparkles,
 } from "lucide-react";
+import { BackendSession, SessionDetailView, mapToSessionDetail } from "@/app/utils/sessionDisplay";
 
 export default function SessionDetailPage() {
   const router = useRouter();
   const params = useParams();
   const { data: session, status } = useSession();
   const [displayName, setDisplayName] = useState<string>("Friend");
+  const [sessionData, setSessionData] = useState<SessionDetailView | null>(null);
+  const [isLoadingSession, setIsLoadingSession] = useState(true);
 
   // 🔐 AUTH GUARD
   useEffect(() => {
@@ -43,8 +46,48 @@ export default function SessionDetailPage() {
     }
   }, [session]);
 
+  const sessionId = String(params?.id || "");
+
+  useEffect(() => {
+    const loadSessionDetail = async () => {
+      if (status !== "authenticated" || !sessionId) return;
+
+      setIsLoadingSession(true);
+      try {
+        const response = await fetch(`/api/sessions/${sessionId}`, {
+          method: "GET",
+          cache: "no-store",
+        });
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to load session detail");
+        }
+
+        setSessionData(mapToSessionDetail(data as BackendSession));
+      } catch (error) {
+        console.error("Error loading session detail:", error);
+        setSessionData(null);
+      } finally {
+        setIsLoadingSession(false);
+      }
+    };
+
+    loadSessionDetail();
+  }, [status, sessionId]);
+
   // ⏳ Page loading while checking session
   if (status === "loading") {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-neutral-50">
+        <div className="text-primary-900 animate-pulse font-semibold">
+          Loading session details...
+        </div>
+      </div>
+    );
+  }
+
+  if (isLoadingSession) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-neutral-50">
         <div className="text-primary-900 animate-pulse font-semibold">
@@ -60,97 +103,22 @@ export default function SessionDetailPage() {
   };
 
   const userEmail = session?.user?.email || "";
-  const sessionId = params?.id ? parseInt(params.id as string) : 1;
 
-  // Session data (in real app, fetch from API)
-  const allSessions = [
-    {
-      id: 1,
-      date: "Dec 2, 2025",
-      time: "2:30 PM",
-      emotion: "Calm & reflective",
-      sentiment: 0.75,
-      type: "voice",
-      duration: "12 min",
-      notes: "Discussed work stress and coping mechanisms",
-      transcript: "Today I talked about feeling overwhelmed at work. The AI helped me identify specific triggers and we explored breathing techniques. I realized my stress peaks during morning meetings, and we discussed strategies for managing expectations.",
-      insights: [
-        "Identified work meetings as primary stress trigger",
-        "Learned 4-7-8 breathing technique",
-        "Committed to setting clearer boundaries with colleagues",
-      ],
-      emotions: {
-        joy: 0.45,
-        sadness: 0.15,
-        anxiety: 0.25,
-        calm: 0.75,
-        energy: 0.60,
-      },
-      recommendations: [
-        "Practice breathing exercises before meetings",
-        "Schedule 5-minute breaks between tasks",
-        "Consider journaling about work frustrations",
-      ],
-    },
-    {
-      id: 2,
-      date: "Dec 1, 2025",
-      time: "10:15 AM",
-      emotion: "Happy & energized",
-      sentiment: 0.88,
-      type: "text",
-      duration: "8 min",
-      notes: "Morning motivation and goal setting",
-      transcript: "Started the day with positive affirmations and goal planning. Discussed my weekend plans and how to maintain this energy throughout the week. The AI suggested some productivity techniques.",
-      insights: [
-        "Morning routine is effective for mood",
-        "Weekend planning increases motivation",
-        "Positive self-talk improves confidence",
-      ],
-      emotions: {
-        joy: 0.88,
-        sadness: 0.05,
-        anxiety: 0.10,
-        calm: 0.70,
-        energy: 0.92,
-      },
-      recommendations: [
-        "Continue morning affirmation practice",
-        "Plan weekly goals on Sunday evenings",
-        "Share achievements with friends",
-      ],
-    },
-    {
-      id: 3,
-      date: "Nov 30, 2025",
-      time: "6:45 PM",
-      emotion: "Anxious but hopeful",
-      sentiment: 0.45,
-      type: "video",
-      duration: "15 min",
-      notes: "Explored anxiety triggers and relaxation techniques",
-      transcript: "Talked about upcoming challenges and feeling nervous about the future. We practiced grounding exercises and discussed reframing negative thoughts. The video session helped me feel more present.",
-      insights: [
-        "Future uncertainty causing anxiety",
-        "Grounding techniques effective for present moment",
-        "Hopeful outlook maintained despite concerns",
-      ],
-      emotions: {
-        joy: 0.35,
-        sadness: 0.30,
-        anxiety: 0.65,
-        calm: 0.40,
-        energy: 0.55,
-      },
-      recommendations: [
-        "Practice 5-4-3-2-1 grounding technique daily",
-        "Write down worries to externalize them",
-        "Focus on what you can control",
-      ],
-    },
-  ];
-
-  const sessionData = allSessions.find((s) => s.id === sessionId) || allSessions[0];
+  if (!sessionData) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-neutral-50">
+        <div className="text-center">
+          <h2 className="text-2xl font-semibold text-neutral-900">Session not found</h2>
+          <button
+            onClick={() => router.push("/sessions")}
+            className="mt-4 px-4 py-2 bg-neutral-100 border border-neutral-300 rounded-xl text-sm font-semibold text-neutral-800 hover:bg-neutral-200 transition-colors"
+          >
+            Back to Sessions
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const SubtleGradient = () => (
     <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
@@ -318,7 +286,42 @@ export default function SessionDetailPage() {
                 <MessageSquare className="w-5 h-5 text-accent-600" />
                 <h2 className="text-xl font-semibold text-neutral-900">Session Transcript</h2>
               </div>
-              <p className="text-neutral-700 leading-relaxed">{sessionData.transcript}</p>
+              {sessionData.messages.length > 0 ? (
+                <div className="space-y-3 max-h-[28rem] overflow-y-auto pr-1">
+                  {sessionData.messages.map((entry, index) => {
+                    const isAssistant = entry.role === "assistant";
+                    return (
+                      <div
+                        key={`${entry.created_at || "msg"}-${index}`}
+                        className={`flex ${isAssistant ? "justify-start" : "justify-end"}`}
+                      >
+                        <div
+                          className={`max-w-[88%] rounded-2xl px-4 py-3 border ${
+                            isAssistant
+                              ? "bg-primary-50 border-primary-200"
+                              : "bg-sage-50 border-sage-200"
+                          }`}
+                        >
+                          <p
+                            className={`text-xs font-semibold mb-1 ${
+                              isAssistant ? "text-primary-800" : "text-sage-800"
+                            }`}
+                          >
+                            {isAssistant ? "AI Mirror" : "You"}
+                          </p>
+                          <p className="text-sm text-neutral-800 leading-relaxed whitespace-pre-wrap">
+                            {entry.content}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-neutral-700 leading-relaxed whitespace-pre-wrap">
+                  {sessionData.transcript}
+                </p>
+              )}
             </motion.div>
 
             {/* Key Insights */}

@@ -43,6 +43,7 @@ export default function ChatPage() {
   const [profilePictureUrl, setProfilePictureUrl] = useState<string>("");
   const [backendSessionId, setBackendSessionId] = useState<string | null>(null);
   const [isEndingSession, setIsEndingSession] = useState(false);
+  const [isRetrievingMemories, setIsRetrievingMemories] = useState(false);
 
   // 🔐 Auth guard
   useEffect(() => {
@@ -163,6 +164,11 @@ export default function ChatPage() {
 
       // Use AI response from backend
       const aiResponseText = emotionData.ai_response || `I understand you're feeling ${emotionData.top_emotion.toLowerCase()}. Tell me more about what's on your mind.`;
+
+      if (emotionData.rag_used) {
+        setIsRetrievingMemories(true);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
       
       const aiResponse: Message = {
         id: (Date.now() + 1).toString(),
@@ -172,8 +178,10 @@ export default function ChatPage() {
       };
       setMessages((prev) => [...prev, aiResponse]);
       
+      setIsRetrievingMemories(false);
       setIsAnalyzing(false);
     } else {
+      setIsRetrievingMemories(false);
       setIsAnalyzing(false);
     }
   };
@@ -405,6 +413,26 @@ export default function ChatPage() {
                   </div>
                 </motion.div>
               ))}
+              {isRetrievingMemories && (
+                <motion.div
+                  key="retrieving-memories"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  className="flex justify-start"
+                >
+                  <div className="max-w-[75%]">
+                    <div className="flex items-start gap-4">
+                      <div className="flex-shrink-0 w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg bg-gradient-to-br from-primary-900 to-primary-700">
+                        <Brain className="w-7 h-7 text-white" />
+                      </div>
+                      <div className="px-6 py-4 rounded-3xl shadow-md bg-gradient-to-br from-primary-50 to-primary-100 border border-primary-200">
+                        <p className="text-sm leading-relaxed">Retrieving memories...</p>
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
             </AnimatePresence>
           </div>
 

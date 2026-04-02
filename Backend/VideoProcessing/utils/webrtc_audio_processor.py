@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 from aiortc.mediastreams import MediaStreamTrack
-from VideoProcessing.services.video_call_services import VideoCallPipelineService
+from videoProcessing.services.video_call_services import VideoCallPipelineService
 
 logger = logging.getLogger(__name__)
 

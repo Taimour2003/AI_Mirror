@@ -22,11 +22,11 @@ from common.services.memory_pipeline import (
     should_trigger_rag_async,
     retrieve_memories_async,
 )
-from VoiceProcessing.utils.voice_call_utils import (
+from voiceProcessing.utils.voice_call_utils import (
     AudioProcessor,
     TranscriptCleaner,
 )
-from VoiceProcessing.validators.voice_call_validators import (
+from voiceProcessing.validators.voice_call_validators import (
     AudioValidator,
     TranscriptValidator,
 )
@@ -134,12 +134,15 @@ class LLMService:
         transcript: str,
         emotion: str = "neutral",
         emotion_scores: dict = None,
-    ) -> str:
+    ) -> Dict[str, Any]:
         # Validate transcript
         is_valid, error = TranscriptValidator.validate_transcript(transcript)
         if not is_valid:
             print(f"⚠️  Invalid transcript: {error}")
-            return "I didn't catch that. Could you repeat?"
+            return {
+                "text": "I didn't catch that. Could you repeat?",
+                "rag_used": False,
+            }
 
         # Save user message to database
         if not emotion_scores:
@@ -214,17 +217,23 @@ class LLMService:
                 input_type="voice"
             )
 
-            return ai_text
+            return {"text": ai_text, "rag_used": rag_used}
 
         except asyncio.TimeoutError:
             logger.error("OpenRouter API timeout")
-            return "I'm thinking too slowly. Could you repeat that?"
+            return {
+                "text": "I'm thinking too slowly. Could you repeat that?",
+                "rag_used": False,
+            }
         except Exception as e:
             logger.error(f"❌ LLM Error: {e}", exc_info=True)
             import traceback
 
             traceback.print_exc()
-            return "I'm having trouble thinking right now. Could you repeat that?"
+            return {
+                "text": "I'm having trouble thinking right now. Could you repeat that?",
+                "rag_used": False,
+            }
 
 
 class TextToSpeechService:
@@ -395,6 +404,7 @@ class VoiceCallPipelineService:
             "text_emotion": None,
             "fusion_result": None,
             "ai_response": None,
+            "rag_used": False,
             "tts_audio": None,
             "tts_audio_base64": None,
             "success": False,
@@ -457,14 +467,16 @@ class VoiceCallPipelineService:
             # Step 3: LLM Response (emotion-aware prompt using fused emotion)
             print("\n📍 STEP 3: Generate AI Response (OpenRouter - DeepSeek R1)")
             print("-" * 40)
-            ai_response = await self.llm_service.generate_response(
+            llm_result = await self.llm_service.generate_response(
                 session=session, 
                 user_id=user_id,
                 transcript=transcript, 
                 emotion=fused_emotion,
                 emotion_scores=fusion_result.get("scores")
             )
+            ai_response = llm_result.get("text", "")
             results["ai_response"] = ai_response
+            results["rag_used"] = bool(llm_result.get("rag_used", False))
             print(f"\n✅ AI RESPONSE READY: '{ai_response}'")
 
             # Step 4: Text-to-Speech

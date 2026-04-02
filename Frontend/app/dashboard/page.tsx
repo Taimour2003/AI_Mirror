@@ -16,6 +16,109 @@ import {
   Heart,
   Sparkles,
 } from "lucide-react";
+import { BackendSession, SessionCardView, mapToSessionCard } from "@/app/utils/sessionDisplay";
+
+interface WeeklyMoodPoint {
+  day: string;
+  label: string;
+  value: number;
+  topEmotion: string;
+}
+
+const WEEK_ORDER = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function getLast7DaysTemplate(): WeeklyMoodPoint[] {
+  const now = new Date();
+  const points: WeeklyMoodPoint[] = [];
+
+  for (let i = 6; i >= 0; i--) {
+    const date = new Date(now);
+    date.setDate(now.getDate() - i);
+    const day = WEEK_ORDER[date.getDay()];
+    points.push({
+      day,
+      label: day.charAt(0),
+      value: 0,
+      topEmotion: "No data",
+    });
+  }
+
+  return points;
+}
+
+function formatEmotionLabel(value?: string): string {
+  const raw = (value || "").replace(/_/g, " ").trim();
+  if (!raw) return "No data";
+  return raw
+    .split(" ")
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function buildWeeklyMoodFromSessions(items: BackendSession[]): WeeklyMoodPoint[] {
+  const template = getLast7DaysTemplate();
+  const bucket = new Map<string, number[]>();
+  const emotionBucket = new Map<string, Record<string, number>>();
+
+  for (const point of template) {
+    bucket.set(point.day, []);
+    emotionBucket.set(point.day, {});
+  }
+
+  const sevenDaysAgo = new Date();
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+  sevenDaysAgo.setHours(0, 0, 0, 0);
+
+  for (const session of items) {
+    if (!session.ended_at) continue;
+    const endedDate = new Date(session.ended_at);
+    if (Number.isNaN(endedDate.getTime())) continue;
+    if (endedDate < sevenDaysAgo) continue;
+
+    const day = WEEK_ORDER[endedDate.getDay()];
+    const score = typeof session.sentiment === "number" ? session.sentiment : 0.5;
+    const normalized = Math.max(0, Math.min(1, score));
+    const values = bucket.get(day);
+    if (values) {
+      values.push(normalized);
+    }
+
+    const emotionCounts = emotionBucket.get(day);
+    if (emotionCounts) {
+      const key = String(session.dominant_emotion || "neutral").toLowerCase();
+      emotionCounts[key] = (emotionCounts[key] || 0) + 1;
+    }
+  }
+
+  return template.map((point) => {
+    const values = bucket.get(point.day) || [];
+    const emotionCounts = emotionBucket.get(point.day) || {};
+
+    let topEmotion = "No data";
+    let topCount = 0;
+    for (const [emotion, count] of Object.entries(emotionCounts)) {
+      if (count > topCount) {
+        topCount = count;
+        topEmotion = formatEmotionLabel(emotion);
+      }
+    }
+
+    if (values.length === 0) {
+      return {
+        ...point,
+        topEmotion,
+      };
+    }
+
+    const average = values.reduce((acc, val) => acc + val, 0) / values.length;
+    return {
+      ...point,
+      value: Math.round(average * 100),
+      topEmotion,
+    };
+  });
+}
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -25,6 +128,10 @@ export default function DashboardPage() {
   const [userAvatar, setUserAvatar] = useState<string | null>(null);
   const [streakCount, setStreakCount] = useState<number>(1);
   const [profilePictureUrl, setProfilePictureUrl] = useState<string>("");
+  const [recentSessions, setRecentSessions] = useState<SessionCardView[]>([]);
+  const [isLoadingRecentSessions, setIsLoadingRecentSessions] = useState(true);
+  const [weeklyMood, setWeeklyMood] = useState<WeeklyMoodPoint[]>(getLast7DaysTemplate());
+  const [isLoadingWeeklyMood, setIsLoadingWeeklyMood] = useState(true);
 
   // 🔐 AUTH GUARD
   useEffect(() => {
@@ -37,8 +144,6 @@ export default function DashboardPage() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const localName = localStorage.getItem("userName");
-      const localAvatar = null; // avatar images removed
-
       const fallbackName =
         (session?.user?.name as string) ||
         session?.user?.email?.split("@")[0] ||
@@ -47,7 +152,6 @@ export default function DashboardPage() {
       setDisplayName(localName || fallbackName);
       setUserAvatar(null);
 
-      // Get streak count from session (minimum 1 for new users)
       const sessionStreak = (session as any)?.streakCount;
       if (typeof sessionStreak === "number" && !Number.isNaN(sessionStreak)) {
         setStreakCount(Math.max(1, sessionStreak));
@@ -56,6 +160,35 @@ export default function DashboardPage() {
       }
     }
   }, [session]);
+
+  useEffect(() => {
+    const loadWeeklyMood = async () => {
+      if (status !== "authenticated") return;
+
+      setIsLoadingWeeklyMood(true);
+      try {
+        const response = await fetch("/api/sessions/list", {
+          method: "GET",
+          cache: "no-store",
+        });
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to load weekly mood");
+        }
+
+        const items: BackendSession[] = Array.isArray(data.sessions) ? data.sessions : [];
+        setWeeklyMood(buildWeeklyMoodFromSessions(items));
+      } catch (error) {
+        console.error("Error loading weekly mood:", error);
+        setWeeklyMood(getLast7DaysTemplate());
+      } finally {
+        setIsLoadingWeeklyMood(false);
+      }
+    };
+
+    loadWeeklyMood();
+  }, [status]);
 
   // 📸 Load profile picture from database
   useEffect(() => {
@@ -85,6 +218,35 @@ export default function DashboardPage() {
     }
   }, [session, status]);
 
+  useEffect(() => {
+    const loadRecentSessions = async () => {
+      if (status !== "authenticated") return;
+
+      setIsLoadingRecentSessions(true);
+      try {
+        const response = await fetch("/api/sessions/recent?limit=3", {
+          method: "GET",
+          cache: "no-store",
+        });
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to load recent sessions");
+        }
+
+        const items: BackendSession[] = Array.isArray(data.sessions) ? data.sessions : [];
+        setRecentSessions(items.map(mapToSessionCard));
+      } catch (error) {
+        console.error("Error loading recent sessions:", error);
+        setRecentSessions([]);
+      } finally {
+        setIsLoadingRecentSessions(false);
+      }
+    };
+
+    loadRecentSessions();
+  }, [status]);
+
   // 🖼️ Helper to display profile picture through authenticated proxy
   const getDisplayProfileImageUrl = () => {
     if (!profilePictureUrl) return "";
@@ -109,47 +271,13 @@ export default function DashboardPage() {
   };
 
   const userEmail = session?.user?.email || "";
-
-  // Dummy Data (same as old dashboard)
-  const recentSessions = [
-    {
-      id: 1,
-      date: "Dec 2, 2025",
-      time: "2:30 PM",
-      emotion: "Calm & reflective",
-      sentiment: 0.75,
-      type: "voice",
-      duration: "12 min",
-    },
-    {
-      id: 2,
-      date: "Dec 1, 2025",
-      time: "10:15 AM",
-      emotion: "Happy & energized",
-      sentiment: 0.88,
-      type: "text",
-      duration: "8 min",
-    },
-    {
-      id: 3,
-      date: "Nov 30, 2025",
-      time: "6:45 PM",
-      emotion: "Anxious but hopeful",
-      sentiment: 0.45,
-      type: "video",
-      duration: "15 min",
-    },
-  ];
-
-  const weeklyMood = [
-    { day: "Mon", value: 65, label: "M" },
-    { day: "Tue", value: 78, label: "T" },
-    { day: "Wed", value: 72, label: "W" },
-    { day: "Thu", value: 85, label: "T" },
-    { day: "Fri", value: 90, label: "F" },
-    { day: "Sat", value: 82, label: "S" },
-    { day: "Sun", value: 88, label: "S" },
-  ];
+  const weeklyTopEmotion = weeklyMood
+    .filter((day) => day.topEmotion !== "No data")
+    .reduce<Record<string, number>>((acc, day) => {
+      acc[day.topEmotion] = (acc[day.topEmotion] || 0) + 1;
+      return acc;
+    }, {});
+  const weeklyTopEmotionLabel = Object.entries(weeklyTopEmotion).sort((a, b) => b[1] - a[1])[0]?.[0] || "No data";
 
   const SubtleGradient = () => (
     <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
@@ -398,17 +526,21 @@ export default function DashboardPage() {
                             ease: "easeOut",
                           }}
                           className={`relative w-full bg-gradient-to-t ${colors[i]} rounded-lg shadow-md group-hover:shadow-lg transition-shadow cursor-pointer`}
+                          style={{ minHeight: "8px" }}
                         >
                           {/* Shine effect */}
                           <div className="absolute inset-0 bg-gradient-to-t from-transparent to-white/20 rounded-lg"></div>
                           
                           {/* Value tooltip on hover */}
-                          <div className="absolute -top-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-neutral-900 text-white text-xs px-2 py-1 rounded whitespace-nowrap">
-                            {day.value}%
+                          <div className="absolute -top-10 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-neutral-900 text-white text-xs px-2 py-1 rounded whitespace-nowrap">
+                            {isLoadingWeeklyMood ? "..." : `${day.topEmotion} (${day.value}%)`}
                           </div>
                         </motion.div>
                         <span className="text-xs font-semibold text-neutral-600 group-hover:text-neutral-900 transition-colors">
                           {day.label}
+                        </span>
+                        <span className="text-[10px] text-neutral-500 text-center leading-tight min-h-[20px]">
+                          {isLoadingWeeklyMood ? "..." : day.topEmotion}
                         </span>
                       </div>
                     );
@@ -418,18 +550,20 @@ export default function DashboardPage() {
                 {/* Average mood indicator */}
                 <div className="mt-4 pt-4 border-t border-neutral-200">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-neutral-600">Average Mood</span>
+                    <span className="text-neutral-600">Most Common Emotion</span>
                     <div className="flex items-center gap-2">
                       <div className="h-2 w-24 bg-neutral-200 rounded-full overflow-hidden">
                         <motion.div
                           initial={{ width: 0 }}
-                          animate={{ width: `${weeklyMood.reduce((acc, day) => acc + day.value, 0) / weeklyMood.length}%` }}
+                          animate={{ width: `${weeklyMood.reduce((acc, day) => acc + day.value, 0) / Math.max(weeklyMood.length, 1)}%` }}
                           transition={{ delay: 1.2, duration: 0.8 }}
                           className="h-full bg-gradient-to-r from-sage-500 to-primary-500"
                         />
                       </div>
                       <span className="font-semibold text-sage-700">
-                        {Math.round(weeklyMood.reduce((acc, day) => acc + day.value, 0) / weeklyMood.length)}%
+                        {isLoadingWeeklyMood
+                          ? "..."
+                          : weeklyTopEmotionLabel}
                       </span>
                     </div>
                   </div>
@@ -458,7 +592,22 @@ export default function DashboardPage() {
           </div>
 
           <div className="space-y-4">
-            {recentSessions.map((s, index) => (
+            {isLoadingRecentSessions && (
+              <div className="bg-white border border-neutral-200 rounded-2xl p-6 shadow">
+                <p className="text-neutral-600 text-sm">Loading recent sessions...</p>
+              </div>
+            )}
+
+            {!isLoadingRecentSessions && recentSessions.length === 0 && (
+              <div className="bg-white border border-neutral-200 rounded-2xl p-6 shadow">
+                <h4 className="text-lg font-semibold text-neutral-900">No sessions yet</h4>
+                <p className="text-neutral-600 text-sm mt-1">
+                  Start and end your first session to see it here.
+                </p>
+              </div>
+            )}
+
+            {!isLoadingRecentSessions && recentSessions.map((s, index) => (
               <motion.div
                 key={s.id}
                 initial={{ opacity: 0, x: -20 }}
@@ -467,6 +616,7 @@ export default function DashboardPage() {
                   delay: 0.5 + index * 0.1,
                   duration: 0.5,
                 }}
+                onClick={() => router.push(`/sessions/${s.id}`)}
                 className="bg-white border border-neutral-200 rounded-2xl p-6 shadow hover:shadow-xl transition-all cursor-pointer"
               >
                 <div className="flex items-center gap-6">

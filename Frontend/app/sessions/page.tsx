@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   Clock,
 } from "lucide-react";
+import { BackendSession, SessionCardView, mapToSessionCard } from "@/app/utils/sessionDisplay";
 
 export default function SessionsPage() {
   const router = useRouter();
@@ -21,6 +22,8 @@ export default function SessionsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterType, setFilterType] = useState("all");
   const [displayName, setDisplayName] = useState<string>("Friend");
+  const [allSessions, setAllSessions] = useState<SessionCardView[]>([]);
+  const [isLoadingSessions, setIsLoadingSessions] = useState(true);
 
   // 🔐 AUTH GUARD
   useEffect(() => {
@@ -41,6 +44,35 @@ export default function SessionsPage() {
     }
   }, [session]);
 
+  useEffect(() => {
+    const loadSessions = async () => {
+      if (status !== "authenticated") return;
+
+      setIsLoadingSessions(true);
+      try {
+        const response = await fetch("/api/sessions/list", {
+          method: "GET",
+          cache: "no-store",
+        });
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to load sessions");
+        }
+
+        const items: BackendSession[] = Array.isArray(data.sessions) ? data.sessions : [];
+        setAllSessions(items.map(mapToSessionCard));
+      } catch (error) {
+        console.error("Error loading sessions:", error);
+        setAllSessions([]);
+      } finally {
+        setIsLoadingSessions(false);
+      }
+    };
+
+    loadSessions();
+  }, [status]);
+
   // ⏳ Page loading while checking session
   if (status === "loading") {
     return (
@@ -58,90 +90,6 @@ export default function SessionsPage() {
   };
 
   const userEmail = session?.user?.email || "";
-
-  // Extended session data
-  const allSessions = [
-    {
-      id: 1,
-      date: "Dec 2, 2025",
-      time: "2:30 PM",
-      emotion: "Calm & reflective",
-      sentiment: 0.75,
-      type: "voice",
-      duration: "12 min",
-      notes: "Discussed work stress and coping mechanisms",
-    },
-    {
-      id: 2,
-      date: "Dec 1, 2025",
-      time: "10:15 AM",
-      emotion: "Happy & energized",
-      sentiment: 0.88,
-      type: "text",
-      duration: "8 min",
-      notes: "Morning motivation and goal setting",
-    },
-    {
-      id: 3,
-      date: "Nov 30, 2025",
-      time: "6:45 PM",
-      emotion: "Anxious but hopeful",
-      sentiment: 0.45,
-      type: "video",
-      duration: "15 min",
-      notes: "Explored anxiety triggers and relaxation techniques",
-    },
-    {
-      id: 4,
-      date: "Nov 29, 2025",
-      time: "3:20 PM",
-      emotion: "Neutral & contemplative",
-      sentiment: 0.62,
-      type: "text",
-      duration: "10 min",
-      notes: "Daily check-in and reflection",
-    },
-    {
-      id: 5,
-      date: "Nov 28, 2025",
-      time: "9:00 AM",
-      emotion: "Excited & motivated",
-      sentiment: 0.92,
-      type: "voice",
-      duration: "14 min",
-      notes: "Planning new projects and opportunities",
-    },
-    {
-      id: 6,
-      date: "Nov 27, 2025",
-      time: "7:30 PM",
-      emotion: "Tired but satisfied",
-      sentiment: 0.68,
-      type: "video",
-      duration: "11 min",
-      notes: "End of day wind-down session",
-    },
-    {
-      id: 7,
-      date: "Nov 26, 2025",
-      time: "1:15 PM",
-      emotion: "Frustrated & overwhelmed",
-      sentiment: 0.38,
-      type: "text",
-      duration: "9 min",
-      notes: "Dealing with unexpected challenges",
-    },
-    {
-      id: 8,
-      date: "Nov 25, 2025",
-      time: "11:45 AM",
-      emotion: "Peaceful & content",
-      sentiment: 0.85,
-      type: "voice",
-      duration: "13 min",
-      notes: "Gratitude practice and appreciation",
-    },
-  ];
 
   // Filter sessions
   const filteredSessions = allSessions.filter((session) => {
@@ -311,7 +259,18 @@ export default function SessionsPage() {
 
         {/* Sessions List */}
         <div className="space-y-4">
-          {filteredSessions.length === 0 ? (
+          {isLoadingSessions ? (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.3, duration: 0.6 }}
+              className="bg-white/80 backdrop-blur-xl border border-neutral-200 rounded-2xl p-12 shadow-lg text-center"
+            >
+              <h3 className="text-xl font-semibold text-neutral-900 mb-2">
+                Loading sessions...
+              </h3>
+            </motion.div>
+          ) : filteredSessions.length === 0 ? (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -320,10 +279,12 @@ export default function SessionsPage() {
             >
               <MessageSquare className="w-16 h-16 text-neutral-300 mx-auto mb-4" />
               <h3 className="text-xl font-semibold text-neutral-900 mb-2">
-                No sessions found
+                {allSessions.length === 0 ? "No sessions yet" : "No sessions found"}
               </h3>
               <p className="text-neutral-600">
-                Try adjusting your search or filter criteria
+                {allSessions.length === 0
+                  ? "Complete your first session to see it here."
+                  : "Try adjusting your search or filter criteria"}
               </p>
             </motion.div>
           ) : (

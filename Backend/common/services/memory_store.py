@@ -1,15 +1,17 @@
-import hashlib
 import logging
 import pickle
 from pathlib import Path
 from typing import Dict, List, Any
 
 import numpy as np
+from sentence_transformers import SentenceTransformer
 
 logger = logging.getLogger(__name__)
 
 
 class MemoryStore:
+    _embedder = None
+
     def __init__(self, dimension: int = 384):
         self.dimension = dimension
         self.index = None
@@ -23,6 +25,12 @@ class MemoryStore:
         self.metadata_path = self.storage_dir / "metadata.v1.pkl"
 
         self._load_or_initialize()
+
+    @classmethod
+    def _get_embedder(cls) -> SentenceTransformer:
+        if cls._embedder is None:
+            cls._embedder = SentenceTransformer("all-MiniLM-L6-v2")
+        return cls._embedder
 
     def _load_or_initialize(self) -> None:
         try:
@@ -56,18 +64,24 @@ class MemoryStore:
         return vector / norm
 
     def create_embedding(self, text: str) -> np.ndarray:
-        vector = np.zeros(self.dimension, dtype=np.float32)
-        tokens = [token for token in text.lower().split() if token.strip()]
+        clean_text = (text or "").strip()
+        if not clean_text:
+            return np.zeros(self.dimension, dtype=np.float32)
 
-        if not tokens:
-            return vector
+        embedder = self._get_embedder()
+        vector = embedder.encode(
+            clean_text,
+            normalize_embeddings=True,
+            convert_to_numpy=True,
+        ).astype(np.float32)
 
-        for token in tokens:
-            digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
-            slot = int(digest[:8], 16) % self.dimension
-            vector[slot] += 1.0
+        # Keep strict dimensionality expected by the FAISS index.
+        if vector.shape[0] != self.dimension:
+            raise ValueError(
+                f"Embedding dimension mismatch: expected {self.dimension}, got {vector.shape[0]}"
+            )
 
-        return self._normalize(vector)
+        return vector
 
     def add_summary(self, summary_text: str, metadata: Dict[str, Any]) -> bool:
         if self.index is None or self._faiss is None:

@@ -8,11 +8,11 @@ from common.utils.constants import VAD_SILENCE_THRESHOLD_SECONDS
 from common.utils.logging_config import consumer_logger as logger
 
 # Import services
-from VoiceProcessing.services.voice_call_services import VoiceCallPipelineService
+from voiceProcessing.services.voice_call_services import VoiceCallPipelineService
 from EmotionFusion.services.emotion_fusion_service import get_emotion_fusion_service
 
 # Import serializers
-from VoiceProcessing.serializers.voice_call_serializers import (
+from voiceProcessing.serializers.voice_call_serializers import (
     AudioDataSerializer,
     VideoFrameSerializer,
     TranscriptSerializer,
@@ -24,16 +24,16 @@ from VoiceProcessing.serializers.voice_call_serializers import (
 )
 
 # Import validators
-from VoiceProcessing.validators.voice_call_validators import MessageValidator
+from voiceProcessing.validators.voice_call_validators import MessageValidator
 
 # Import utils
-from VoiceProcessing.utils.voice_call_utils import (
+from voiceProcessing.utils.voice_call_utils import (
     BufferManager,
     TimingUtils,
 )
 
 # Import permissions
-from VoiceProcessing.permissions.voice_call_permissions import (
+from voiceProcessing.permissions.voice_call_permissions import (
     VoiceCallPermission,
     VoiceCallSecurityValidator,
 )
@@ -74,7 +74,7 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
 
         logger.info("VoiceCallConsumer instance created")
 
-from TextProcessing.models import Session
+from textProcessing.models import Session
 from asgiref.sync import sync_to_async
 
 @sync_to_async
@@ -276,6 +276,7 @@ def get_or_create_voice_session(user_id):
             if results["transcript"]:
                 transcript_msg = TranscriptSerializer.serialize(
                     text=results["transcript"],
+                    rag_used=bool(results.get("rag_used", False)),
                     timestamp=asyncio.get_running_loop().time(),
                 )
                 await self.send(text_data=json.dumps(transcript_msg))

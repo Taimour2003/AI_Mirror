@@ -4,7 +4,7 @@ Handles video call WebSocket connections with real-time sentiment analysis and A
 Uses RoBERTa model for emotion detection and DeepSeek for conversation.
 """
 
-from typing import Optional, Dict
+from typing import Optional, Dict, Any
 import json
 import asyncio
 import logging
@@ -52,7 +52,7 @@ from common.services.memory_pipeline import (
     retrieve_memories_async,
     end_session_and_embed_async,
 )
-from TextProcessing.models import Session
+from textProcessing.models import Session
 from asgiref.sync import sync_to_async
 
 
@@ -68,7 +68,7 @@ def get_or_create_video_session(user_id):
 
 async def generate_ai_response(
     session, user_id: int, user_text: str, emotion: str
-) -> str:
+) -> Dict[str, Any]:
     """
     Generate AI response using OpenRouter API with DeepSeek model.
 
@@ -153,16 +153,16 @@ async def generate_ai_response(
             input_type="video",
         )
 
-        return ai_text
+        return {"text": ai_text, "rag_used": rag_used}
 
     except asyncio.TimeoutError:
         logger.error("OpenRouter API timeout")
         print("❌❌❌ OpenRouter API TIMED OUT")
-        return VIDEO_CALL_TIMEOUT_RESPONSE
+        return {"text": VIDEO_CALL_TIMEOUT_RESPONSE, "rag_used": False}
     except Exception as e:
         logger.error(f"AI response error: {type(e).__name__} - {e}", exc_info=True)
         print(f"❌❌❌ OpenRouter API EXCEPTION: {type(e).__name__} - {e}")
-        return VIDEO_CALL_ERROR_RESPONSE
+        return {"text": VIDEO_CALL_ERROR_RESPONSE, "rag_used": False}
 
 
 class AudioProcessor(MediaStreamTrack):
@@ -633,7 +633,9 @@ class AudioProcessor(MediaStreamTrack):
                 llm_task = generate_ai_response(
                     self.consumer.db_session, self.consumer.user_id, text, fused_emotion
                 )
-                ai_response = await llm_task
+                llm_result = await llm_task
+                ai_response = llm_result.get("text", "")
+                rag_used = bool(llm_result.get("rag_used", False))
                 try:
                     sentiment_result = await asyncio.wait_for(
                         text_emotion_task, timeout=1.5
@@ -665,6 +667,7 @@ class AudioProcessor(MediaStreamTrack):
                             "sentiment": sentiment_result,
                             "fused_emotion": fused_emotion,
                             "ai_response": ai_response,
+                            "rag_used": rag_used,
                             "timestamp": asyncio.get_event_loop().time(),
                         }
                     )
@@ -682,6 +685,7 @@ class AudioProcessor(MediaStreamTrack):
                             "sentiment": {"emotion": "neutral", "confidence": 0.0},
                             "fused_emotion": fused_emotion,
                             "ai_response": "",  # ← empty: do NOT trigger TTS
+                            "rag_used": False,
                             "timestamp": asyncio.get_event_loop().time(),
                         }
                     )

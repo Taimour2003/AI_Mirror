@@ -26,14 +26,14 @@ from common.services.memory_pipeline import (
     get_unsummarized_count_async,
     update_rolling_summary_async,
 )
-from VoiceProcessing.services.voice_call_services import SpeechToTextService
+from voiceProcessing.services.voice_call_services import SpeechToTextService
 from openai import OpenAI
 
 logger = logging.getLogger(__name__)
 
 class VideoLLMService:
     @staticmethod
-    async def generate_response(session, user_id: int, user_text: str, emotion_result: Dict[str, Any]) -> str:
+    async def generate_response(session, user_id: int, user_text: str, emotion_result: Dict[str, Any]) -> Dict[str, Any]:
         """
         Generate AI response using OpenRouter API with DeepSeek model.
         """
@@ -110,14 +110,14 @@ class VideoLLMService:
             if unsum_count > 10:
                 asyncio.create_task(update_rolling_summary_async(str(session.id), user_id))
             
-            return ai_text
+            return {"text": ai_text, "rag_used": rag_used}
 
         except asyncio.TimeoutError:
             logger.error("OpenRouter API timeout")
-            return VIDEO_CALL_TIMEOUT_RESPONSE
+            return {"text": VIDEO_CALL_TIMEOUT_RESPONSE, "rag_used": False}
         except Exception as e:
             logger.error(f"AI response error: {e}", exc_info=True)
-            return VIDEO_CALL_ERROR_RESPONSE
+            return {"text": VIDEO_CALL_ERROR_RESPONSE, "rag_used": False}
 
 class VideoCallPipelineService:
     def __init__(self):
@@ -227,10 +227,12 @@ class VideoCallPipelineService:
                 user_text=transcript,
                 emotion_result=emotion_payload,
             )
-            text_emotion_result, ai_response = await asyncio.gather(
+            text_emotion_result, llm_result = await asyncio.gather(
                 text_emotion_task, llm_task
             )
             logger.info(f"😊 TEXT EMOTION: {text_emotion_result}")
+            ai_response = llm_result.get("text", "")
+            rag_used = bool(llm_result.get("rag_used", False))
 
             # 6. Final Response — both text emotion and LLM response are ready
             await consumer.send(
@@ -240,6 +242,7 @@ class VideoCallPipelineService:
                     "sentiment": text_emotion_result,
                     "fused_emotion": fused_emotion,
                     "ai_response": ai_response,
+                    "rag_used": rag_used,
                     "timestamp": loop.time(),
                 })
             )

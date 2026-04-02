@@ -42,6 +42,7 @@ export default function VideoDisplay({
   } | null>(null);
   const [isFusedEmotion, setIsFusedEmotion] = useState<boolean>(false);
   const [aiResponse, setAiResponse] = useState<string>("");
+  const [isRetrievingMemories, setIsRetrievingMemories] = useState(false);
   const [voiceEmotion, setVoiceEmotion] = useState<{
     emotion: string;
     confidence: number;
@@ -390,6 +391,7 @@ export default function VideoDisplay({
             } else if (msg.type === "processing_start") {
               // Real-time processing indicator
               console.log("⚡ Processing audio in real-time...");
+              setIsRetrievingMemories(false);
               setIsProcessing(true);
             } else if (msg.type === "transcript") {
               // Received transcript from backend
@@ -418,38 +420,51 @@ export default function VideoDisplay({
 
               // Handle AI response with text-to-speech
               if (msg.ai_response) {
-                setAiResponse(msg.ai_response);
-                setIsAISpeaking(true);
+                const speakAiResponse = () => {
+                  setAiResponse(msg.ai_response);
+                  setIsAISpeaking(true);
 
-                // Use browser's Web Speech API for text-to-speech
-                // Cancel any in-flight utterance to avoid overlap/interrupted errors.
-                if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
-                  window.speechSynthesis.cancel();
-                }
-
-                const utterance = new SpeechSynthesisUtterance(msg.ai_response);
-                utterance.rate = 0.9; // Slightly slower for clarity
-                utterance.pitch = 1.0;
-                utterance.volume = 1.0;
-
-                utterance.onend = () => {
-                  setIsAISpeaking(false);
-                };
-
-                utterance.onerror = (event) => {
-                  const ttsError = (event as SpeechSynthesisErrorEvent)?.error;
-                  // Some browsers emit empty/canceled/interrupted error events during normal flow.
-                  if (!ttsError || ttsError === "canceled" || ttsError === "interrupted") {
-                    console.warn("ℹ️ Text-to-speech interrupted/canceled");
-                    setIsAISpeaking(false);
-                    return;
+                  // Use browser's Web Speech API for text-to-speech
+                  // Cancel any in-flight utterance to avoid overlap/interrupted errors.
+                  if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                    window.speechSynthesis.cancel();
                   }
 
-                  console.error("❌ Text-to-speech error:", ttsError, event);
-                  setIsAISpeaking(false);
+                  const utterance = new SpeechSynthesisUtterance(msg.ai_response);
+                  utterance.rate = 0.9; // Slightly slower for clarity
+                  utterance.pitch = 1.0;
+                  utterance.volume = 1.0;
+
+                  utterance.onend = () => {
+                    setIsAISpeaking(false);
+                  };
+
+                  utterance.onerror = (event) => {
+                    const ttsError = (event as SpeechSynthesisErrorEvent)?.error;
+                    // Some browsers emit empty/canceled/interrupted error events during normal flow.
+                    if (!ttsError || ttsError === "canceled" || ttsError === "interrupted") {
+                      console.warn("ℹ️ Text-to-speech interrupted/canceled");
+                      setIsAISpeaking(false);
+                      return;
+                    }
+
+                    console.error("❌ Text-to-speech error:", ttsError, event);
+                    setIsAISpeaking(false);
+                  };
+
+                  window.speechSynthesis.speak(utterance);
                 };
 
-                window.speechSynthesis.speak(utterance);
+                if (msg.rag_used) {
+                  setIsRetrievingMemories(true);
+                  window.setTimeout(() => {
+                    setIsRetrievingMemories(false);
+                    speakAiResponse();
+                  }, 500);
+                } else {
+                  setIsRetrievingMemories(false);
+                  speakAiResponse();
+                }
               }
             } else if (msg.type === "voice_emotion") {
               // Received voice emotion analysis from backend
@@ -481,6 +496,7 @@ export default function VideoDisplay({
               // Handle error messages
               console.error("❌ Backend error:", msg.message);
               setIsProcessing(false);
+              setIsRetrievingMemories(false);
             }
           } catch (err) {
             console.error("❌ Error handling signalling message:", err);
@@ -1035,7 +1051,7 @@ export default function VideoDisplay({
             )}
 
             {/* Live Transcript Display */}
-            {(transcript || aiResponse || sentiment) && (
+            {(transcript || aiResponse || sentiment || isRetrievingMemories) && (
               <div className="mt-8 p-5 bg-gradient-to-br from-green-900/40 to-black/60 rounded-xl w-full border-2 border-green-400/50 backdrop-blur-sm shadow-lg flex-shrink-0">
                 {transcript && (
                   <>
@@ -1193,6 +1209,15 @@ export default function VideoDisplay({
                         AI is speaking...
                       </p>
                     )}
+                  </div>
+                )}
+
+                {isRetrievingMemories && (
+                  <div className="mt-4 p-3 bg-gradient-to-br from-amber-900/30 to-yellow-900/30 rounded-lg border border-amber-400/30">
+                    <p className="text-xs text-amber-200 font-semibold flex items-center gap-2">
+                      <span className="inline-block w-2 h-2 bg-amber-300 rounded-full animate-pulse"></span>
+                      Retrieving memories...
+                    </p>
                   </div>
                 )}
               </div>
