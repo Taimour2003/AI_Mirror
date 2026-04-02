@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import * as faceapi from "face-api.js";
-
+import * as faceapi from "@vladmandic/face-api";
+// import * as faceapi from "face-api.js";
 interface Avatar {
   id: string;
   name: string;
