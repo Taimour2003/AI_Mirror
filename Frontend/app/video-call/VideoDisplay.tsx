@@ -254,6 +254,7 @@ export default function VideoDisplay({
   useEffect(() => {
     // 💡 Track if component is still mounted to prevent race conditions
     let isMounted = true;
+    let detectionInterval: NodeJS.Timeout | null = null;
 
     // Setup WebSocket for emotion transmission
     const setupEmotionWebSocket = () => {
@@ -426,11 +427,16 @@ export default function VideoDisplay({
 
                   // Use browser's Web Speech API for text-to-speech
                   // Cancel any in-flight utterance to avoid overlap/interrupted errors.
-                  if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                  if (
+                    window.speechSynthesis.speaking ||
+                    window.speechSynthesis.pending
+                  ) {
                     window.speechSynthesis.cancel();
                   }
 
-                  const utterance = new SpeechSynthesisUtterance(msg.ai_response);
+                  const utterance = new SpeechSynthesisUtterance(
+                    msg.ai_response,
+                  );
                   utterance.rate = 0.9; // Slightly slower for clarity
                   utterance.pitch = 1.0;
                   utterance.volume = 1.0;
@@ -440,9 +446,14 @@ export default function VideoDisplay({
                   };
 
                   utterance.onerror = (event) => {
-                    const ttsError = (event as SpeechSynthesisErrorEvent)?.error;
+                    const ttsError = (event as SpeechSynthesisErrorEvent)
+                      ?.error;
                     // Some browsers emit empty/canceled/interrupted error events during normal flow.
-                    if (!ttsError || ttsError === "canceled" || ttsError === "interrupted") {
+                    if (
+                      !ttsError ||
+                      ttsError === "canceled" ||
+                      ttsError === "interrupted"
+                    ) {
                       console.warn("ℹ️ Text-to-speech interrupted/canceled");
                       setIsAISpeaking(false);
                       return;
@@ -530,6 +541,14 @@ export default function VideoDisplay({
 
     const init = async () => {
       try {
+        // Initialize WebGL backend for much faster face tracking
+        try {
+          await faceapi.tf.setBackend('webgl');
+          await faceapi.tf.ready();
+        } catch (backendErr) {
+          console.warn("WebGL backend failed, falling back to default:", backendErr);
+        }
+
         // Load models
         await faceapi.nets.tinyFaceDetector.loadFromUri("/models");
         await faceapi.nets.faceExpressionNet.loadFromUri("/models");
@@ -590,22 +609,25 @@ export default function VideoDisplay({
         setupSignallingWebSocket(stream);
 
         // Start face detection loop
-        const detectionInterval = setInterval(async () => {
-          if (!videoRef.current || !canvasRef.current) return;
+        let isDetecting = false;
+        detectionInterval = setInterval(async () => {
+          if (!videoRef.current || !canvasRef.current || isDetecting || !isMounted) return;
 
+          isDetecting = true;
           try {
             // Ensure video has valid dimensions before detection
             const videoWidth = videoRef.current.videoWidth;
             const videoHeight = videoRef.current.videoHeight;
 
             if (videoWidth === 0 || videoHeight === 0) {
+              isDetecting = false;
               return;
             }
 
             const detections = await faceapi
               .detectAllFaces(
                 videoRef.current,
-                new faceapi.TinyFaceDetectorOptions(),
+                new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }),
               )
               .withFaceExpressions();
 
@@ -670,10 +692,10 @@ export default function VideoDisplay({
             }
           } catch (err) {
             console.error("❌ Face detection error:", err);
+          } finally {
+            isDetecting = false;
           }
         }, 500); // Detection every 500ms
-
-        return () => clearInterval(detectionInterval);
       } catch (err) {
         console.error("❌ Failed to initialize:", err);
         if (isMounted) {
@@ -688,6 +710,7 @@ export default function VideoDisplay({
       // 🧹 Cleanup - mark component as unmounted
       console.log("🧹 VideoDisplay cleanup running...");
       isMounted = false;
+      if (detectionInterval) clearInterval(detectionInterval);
       isEndingCallRef.current = true;
       stopAllCallOutputs();
 
@@ -1051,7 +1074,10 @@ export default function VideoDisplay({
             )}
 
             {/* Live Transcript Display */}
-            {(transcript || aiResponse || sentiment || isRetrievingMemories) && (
+            {(transcript ||
+              aiResponse ||
+              sentiment ||
+              isRetrievingMemories) && (
               <div className="mt-8 p-5 bg-gradient-to-br from-green-900/40 to-black/60 rounded-xl w-full border-2 border-green-400/50 backdrop-blur-sm shadow-lg flex-shrink-0">
                 {transcript && (
                   <>
