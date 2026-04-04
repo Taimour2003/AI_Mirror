@@ -152,7 +152,9 @@ def build_prompt(
         "You are a mental health and psychology support assistant using therapy-informed communication. "
         "Answer the user's direct question first, then offer emotional support when relevant. "
         "Do not force a therapeutic frame for every message. "
-        "Use plain, natural language, avoid canned empathy loops, and keep replies concise."
+        "Use plain, natural language, avoid canned empathy loops, and keep replies concise. "
+        "When relevant past reflections are provided, use them as context and do not claim you have no memory. "
+        "If no relevant past reflections are provided, be transparent that no prior context is available."
     )
 
     stm_lines = [f"{msg.role}: {msg.content}" for msg in stm]
@@ -281,12 +283,9 @@ def process_message(
 
         stm = get_last_messages(str(session.id), limit=10)
 
-        rag_used = should_trigger_rag(text, emotion, stm)
-        memories: List[Dict[str, Any]] = []
-        if rag_used:
-            memories = retrieve_memories(
-                user_id=user_id, text=text, emotion=emotion, k=3
-            )
+        # Always attempt retrieval for text chat so prior reflections are consistently available.
+        memories = retrieve_memories(user_id=user_id, text=text, emotion=emotion, k=3)
+        rag_used = len(memories) > 0
 
         prompt = build_prompt(stm=stm, memories=memories, user_input=text)
         assistant_text = generate_response(prompt, emotion)
