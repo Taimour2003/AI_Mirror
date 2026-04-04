@@ -1,8 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import * as faceapi from "@vladmandic/face-api";
 // import * as faceapi from "face-api.js";
+import * as faceapi from "@vladmandic/face-api";
+
+type BrowserSpeechRecognition = {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: any) => void) | null;
+  onerror: ((event: any) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+
+type BrowserSpeechRecognitionCtor = new () => BrowserSpeechRecognition;
+
 interface Avatar {
   id: string;
   name: string;
@@ -15,6 +29,14 @@ interface VideoDisplayProps {
   userProfilePictureUrl: string;
   onEndCall: () => void;
 }
+
+type PendingInputItem = {
+  id: string;
+  text: string;
+  source: "manual" | "silence" | "auto";
+  processingId?: number;
+  createdAt: number;
+};
 
 export default function VideoDisplay({
   userName,
@@ -35,7 +57,10 @@ export default function VideoDisplay({
   const [audioLevel, setAudioLevel] = useState<number>(0);
   const [isAISpeaking, setIsAISpeaking] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [transcript, setTranscript] = useState<string>("");
+  const [liveTranscript, setLiveTranscript] = useState<string>("");
+  const [lastLiveSnapshot, setLastLiveSnapshot] = useState<string>("");
+  const [pendingInputs, setPendingInputs] = useState<PendingInputItem[]>([]);
+  const [finalTranscript, setFinalTranscript] = useState<string>("");
   const [sentiment, setSentiment] = useState<{
     emotion: string;
     confidence: number;
@@ -43,6 +68,8 @@ export default function VideoDisplay({
   const [isFusedEmotion, setIsFusedEmotion] = useState<boolean>(false);
   const [aiResponse, setAiResponse] = useState<string>("");
   const [isRetrievingMemories, setIsRetrievingMemories] = useState(false);
+  const [isPushToTalkEnabled, setIsPushToTalkEnabled] = useState(false);
+  const [isHoldingToTalk, setIsHoldingToTalk] = useState(false);
   const [voiceEmotion, setVoiceEmotion] = useState<{
     emotion: string;
     confidence: number;
@@ -62,6 +89,55 @@ export default function VideoDisplay({
   const emotionHeartbeatRef = useRef<NodeJS.Timeout | null>(null);
   const signallingHeartbeatRef = useRef<NodeJS.Timeout | null>(null);
   const isEndingCallRef = useRef<boolean>(false);
+  const speechRecognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const liveFinalTranscriptRef = useRef<string>("");
+  const speechRestartDelayRef = useRef<number>(250);
+  const speechWatchdogRef = useRef<NodeJS.Timeout | null>(null);
+  const speechRestartTimerRef = useRef<number | null>(null);
+  const liveTranscriptRef = useRef<string>("");
+  const lastSpeechResultAtRef = useRef<number>(Date.now());
+
+  useEffect(() => {
+    liveTranscriptRef.current = liveTranscript;
+  }, [liveTranscript]);
+
+  const enqueuePendingInput = (
+    rawText: string,
+    source: "manual" | "silence" | "auto",
+    processingId?: number,
+  ) => {
+    const text = rawText.trim();
+    if (!text) return;
+
+    setPendingInputs((prev) => {
+      const now = Date.now();
+      const duplicate = prev.find(
+        (item) =>
+          item.text.toLowerCase() === text.toLowerCase() &&
+          now - item.createdAt < 2500,
+      );
+      if (duplicate) {
+        if (
+          typeof processingId === "number" &&
+          typeof duplicate.processingId !== "number"
+        ) {
+          return prev.map((item) =>
+            item.id === duplicate.id ? { ...item, processingId } : item,
+          );
+        }
+        return prev;
+      }
+
+      const next: PendingInputItem = {
+        id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
+        text,
+        source,
+        processingId,
+        createdAt: now,
+      };
+      return [...prev, next].slice(-8);
+    });
+  };
 
   const stopAllCallOutputs = () => {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -69,6 +145,47 @@ export default function VideoDisplay({
     }
     setIsAISpeaking(false);
     setIsProcessing(false);
+  };
+
+  const setLocalAudioEnabled = (enabled: boolean) => {
+    if (!mediaStreamRef.current) return;
+    mediaStreamRef.current.getAudioTracks().forEach((track) => {
+      track.enabled = enabled;
+    });
+  };
+
+  const handleForceProcess = () => {
+    enqueuePendingInput(
+      liveTranscriptRef.current || liveFinalTranscriptRef.current,
+      "manual",
+    );
+    if (signallingWsRef.current?.readyState === WebSocket.OPEN) {
+      signallingWsRef.current.send(JSON.stringify({ type: "force_process" }));
+      setIsProcessing(true);
+    }
+  };
+
+  const enablePushToTalk = (enabled: boolean) => {
+    setIsPushToTalkEnabled(enabled);
+    if (enabled) {
+      setLocalAudioEnabled(false);
+      setIsHoldingToTalk(false);
+    } else {
+      setLocalAudioEnabled(true);
+      setIsHoldingToTalk(false);
+    }
+  };
+
+  const startHoldingToTalk = () => {
+    if (!isPushToTalkEnabled) return;
+    setIsHoldingToTalk(true);
+    setLocalAudioEnabled(true);
+  };
+
+  const stopHoldingToTalk = () => {
+    if (!isPushToTalkEnabled) return;
+    setIsHoldingToTalk(false);
+    setLocalAudioEnabled(false);
   };
 
   const handleEndCallClick = () => {
@@ -254,7 +371,6 @@ export default function VideoDisplay({
   useEffect(() => {
     // 💡 Track if component is still mounted to prevent race conditions
     let isMounted = true;
-    let detectionInterval: NodeJS.Timeout | null = null;
 
     // Setup WebSocket for emotion transmission
     const setupEmotionWebSocket = () => {
@@ -304,6 +420,116 @@ export default function VideoDisplay({
         emotionWsRef.current = socket;
       } catch (err) {
         console.error("❌ Emotion WebSocket setup error:", err);
+      }
+    };
+
+    const startLiveTranscript = () => {
+      if (typeof window === "undefined") return;
+
+      const SpeechRecognitionCtor = ((window as any).SpeechRecognition ||
+        (window as any).webkitSpeechRecognition) as
+        | BrowserSpeechRecognitionCtor
+        | undefined;
+
+      if (!SpeechRecognitionCtor) {
+        console.warn("⚠️ Browser does not support live SpeechRecognition");
+        return;
+      }
+
+      try {
+        const recognition = new SpeechRecognitionCtor();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = "en-US";
+
+        const scheduleRecognitionRestart = () => {
+          if (!isMounted || isEndingCallRef.current) return;
+
+          if (speechRestartTimerRef.current) {
+            window.clearTimeout(speechRestartTimerRef.current);
+            speechRestartTimerRef.current = null;
+          }
+
+          speechRestartTimerRef.current = window.setTimeout(() => {
+            if (!isMounted || isEndingCallRef.current) return;
+            try {
+              recognition.start();
+              speechRestartDelayRef.current = 250;
+            } catch {
+              speechRestartDelayRef.current = Math.min(
+                speechRestartDelayRef.current * 2,
+                2000,
+              );
+              scheduleRecognitionRestart();
+            }
+          }, speechRestartDelayRef.current);
+        };
+
+        recognition.onresult = (event: any) => {
+          lastSpeechResultAtRef.current = Date.now();
+          let interim = "";
+
+          for (let i = event.resultIndex; i < event.results.length; i += 1) {
+            const textChunk = event.results[i]?.[0]?.transcript || "";
+            if (event.results[i].isFinal) {
+              liveFinalTranscriptRef.current =
+                `${liveFinalTranscriptRef.current} ${textChunk}`.trim();
+            } else {
+              interim += textChunk;
+            }
+          }
+
+          const combined =
+            `${liveFinalTranscriptRef.current} ${interim}`.trim();
+          if (combined) {
+            setLiveTranscript(combined);
+            setLastLiveSnapshot(combined);
+          }
+        };
+
+        recognition.onerror = (event: any) => {
+          const errorCode = event?.error;
+
+          // Chrome frequently emits `no-speech` during natural pauses in
+          // continuous mode. Treat it as normal (not a real failure).
+          if (errorCode === "no-speech") {
+            return;
+          }
+
+          // `aborted` happens during stop/restart transitions.
+          if (errorCode === "aborted") {
+            return;
+          }
+
+          console.warn("⚠️ Live transcript error:", errorCode || event);
+        };
+
+        recognition.onend = () => {
+          scheduleRecognitionRestart();
+        };
+
+        recognition.start();
+        speechRecognitionRef.current = recognition;
+        lastSpeechResultAtRef.current = Date.now();
+
+        if (speechWatchdogRef.current) {
+          clearInterval(speechWatchdogRef.current);
+        }
+        speechWatchdogRef.current = setInterval(() => {
+          if (!speechRecognitionRef.current || isEndingCallRef.current) return;
+          const staleForMs = Date.now() - lastSpeechResultAtRef.current;
+          if (staleForMs > 12000) {
+            try {
+              speechRecognitionRef.current.stop();
+            } catch {
+              // Ignore browser stop race errors.
+            }
+          }
+        }, 4000);
+
+        console.log("✅ Live transcript started");
+      } catch (err) {
+        console.warn("⚠️ Could not start live transcript:", err);
       }
     };
 
@@ -394,15 +620,55 @@ export default function VideoDisplay({
               console.log("⚡ Processing audio in real-time...");
               setIsRetrievingMemories(false);
               setIsProcessing(true);
+
+              const processingId =
+                typeof msg.processing_id === "number"
+                  ? msg.processing_id
+                  : undefined;
+              const draft = (
+                liveTranscriptRef.current || liveFinalTranscriptRef.current
+              ).trim();
+
+              if (draft) {
+                enqueuePendingInput(draft, "silence", processingId);
+                setLastLiveSnapshot(draft);
+              } else if (typeof processingId === "number") {
+                setPendingInputs((prev) => {
+                  const idx = prev.findIndex(
+                    (item) => typeof item.processingId !== "number",
+                  );
+                  if (idx === -1) return prev;
+                  const next = [...prev];
+                  next[idx] = { ...next[idx], processingId };
+                  return next;
+                });
+              }
+
+              // Start a fresh buffer for next phrase so old text doesn't append.
+              window.setTimeout(() => {
+                // Keep live text visible briefly so short turns don't appear to skip live view.
+                if (liveTranscriptRef.current.trim() === draft) {
+                  setLiveTranscript("");
+                }
+              }, 1200);
+              liveFinalTranscriptRef.current = "";
             } else if (msg.type === "transcript") {
               // Received transcript from backend
               console.log("⚡ Real-time transcript:", msg.text);
               console.log("🎭 Sentiment:", msg.sentiment);
               console.log("🤖 AI Response:", msg.ai_response);
               setIsProcessing(false);
-              // Keep the last valid spoken text visible; ignore empty/noise reset packets.
+              if (typeof msg.processing_id === "number") {
+                setPendingInputs((prev) =>
+                  prev.filter((item) => item.processingId !== msg.processing_id),
+                );
+              } else {
+                setPendingInputs((prev) => prev.slice(1));
+              }
+              // Keep finalized transcript separate from live transcript.
               if (typeof msg.text === "string" && msg.text.trim().length > 0) {
-                setTranscript(msg.text.trim());
+                setFinalTranscript(msg.text.trim());
+                setLastLiveSnapshot(msg.text.trim());
               }
               // Prefer fused emotion (face+voice+text) if available, else fall back to text-only sentiment
               if (msg.fused_emotion && msg.sentiment && !msg.sentiment.error) {
@@ -477,7 +743,10 @@ export default function VideoDisplay({
                   speakAiResponse();
                 }
               }
-            } else if (msg.type === "voice_emotion") {
+            } else if (
+              msg.type === "voice_emotion" ||
+              msg.type === "voice_emotion_live"
+            ) {
               // Received voice emotion analysis from backend
               console.log(
                 "🎤 Voice emotion detected:",
@@ -541,14 +810,6 @@ export default function VideoDisplay({
 
     const init = async () => {
       try {
-        // Initialize WebGL backend for much faster face tracking
-        try {
-          await faceapi.tf.setBackend('webgl');
-          await faceapi.tf.ready();
-        } catch (backendErr) {
-          console.warn("WebGL backend failed, falling back to default:", backendErr);
-        }
-
         // Load models
         await faceapi.nets.tinyFaceDetector.loadFromUri("/models");
         await faceapi.nets.faceExpressionNet.loadFromUri("/models");
@@ -604,30 +865,29 @@ export default function VideoDisplay({
         }
         mediaStreamRef.current = stream;
 
+        startLiveTranscript();
+
         // Setup WebSocket connections
         setupEmotionWebSocket();
         setupSignallingWebSocket(stream);
 
         // Start face detection loop
-        let isDetecting = false;
-        detectionInterval = setInterval(async () => {
-          if (!videoRef.current || !canvasRef.current || isDetecting || !isMounted) return;
+        const detectionInterval = setInterval(async () => {
+          if (!videoRef.current || !canvasRef.current) return;
 
-          isDetecting = true;
           try {
             // Ensure video has valid dimensions before detection
             const videoWidth = videoRef.current.videoWidth;
             const videoHeight = videoRef.current.videoHeight;
 
             if (videoWidth === 0 || videoHeight === 0) {
-              isDetecting = false;
               return;
             }
 
             const detections = await faceapi
               .detectAllFaces(
                 videoRef.current,
-                new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }),
+                new faceapi.TinyFaceDetectorOptions(),
               )
               .withFaceExpressions();
 
@@ -692,10 +952,10 @@ export default function VideoDisplay({
             }
           } catch (err) {
             console.error("❌ Face detection error:", err);
-          } finally {
-            isDetecting = false;
           }
         }, 500); // Detection every 500ms
+
+        return () => clearInterval(detectionInterval);
       } catch (err) {
         console.error("❌ Failed to initialize:", err);
         if (isMounted) {
@@ -710,7 +970,6 @@ export default function VideoDisplay({
       // 🧹 Cleanup - mark component as unmounted
       console.log("🧹 VideoDisplay cleanup running...");
       isMounted = false;
-      if (detectionInterval) clearInterval(detectionInterval);
       isEndingCallRef.current = true;
       stopAllCallOutputs();
 
@@ -751,6 +1010,21 @@ export default function VideoDisplay({
       }
       if (signallingHeartbeatRef.current) {
         clearInterval(signallingHeartbeatRef.current);
+      }
+
+      if (speechRecognitionRef.current) {
+        speechRecognitionRef.current.onend = null;
+        speechRecognitionRef.current.stop();
+        speechRecognitionRef.current = null;
+      }
+
+      if (speechWatchdogRef.current) {
+        clearInterval(speechWatchdogRef.current);
+        speechWatchdogRef.current = null;
+      }
+      if (speechRestartTimerRef.current) {
+        window.clearTimeout(speechRestartTimerRef.current);
+        speechRestartTimerRef.current = null;
       }
 
       // Close peer connection
@@ -973,6 +1247,48 @@ export default function VideoDisplay({
                     Real-Time ⚡
                   </span>
                 </p>
+
+                <div className="pt-2 border-t border-neutral-200/70 mt-3">
+                  <p className="text-xs text-neutral-600 font-semibold mb-2 uppercase tracking-widest">
+                    🎛️ Voice Controls
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={handleForceProcess}
+                      className="px-3 py-2 text-xs font-semibold rounded-lg bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200 transition-colors"
+                    >
+                      Done Speaking
+                    </button>
+                    <button
+                      onClick={() => enablePushToTalk(!isPushToTalkEnabled)}
+                      className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors ${
+                        isPushToTalkEnabled
+                          ? "bg-blue-100 text-blue-800 border-blue-300 hover:bg-blue-200"
+                          : "bg-neutral-100 text-neutral-700 border-neutral-300 hover:bg-neutral-200"
+                      }`}
+                    >
+                      {isPushToTalkEnabled
+                        ? "Push-to-Talk: On"
+                        : "Push-to-Talk: Off"}
+                    </button>
+                    {isPushToTalkEnabled && (
+                      <button
+                        onMouseDown={startHoldingToTalk}
+                        onMouseUp={stopHoldingToTalk}
+                        onMouseLeave={stopHoldingToTalk}
+                        onTouchStart={startHoldingToTalk}
+                        onTouchEnd={stopHoldingToTalk}
+                        className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors ${
+                          isHoldingToTalk
+                            ? "bg-green-100 text-green-800 border-green-300"
+                            : "bg-neutral-100 text-neutral-700 border-neutral-300"
+                        }`}
+                      >
+                        {isHoldingToTalk ? "🎙️ Talking..." : "Hold to Speak"}
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -1054,16 +1370,19 @@ export default function VideoDisplay({
                         <div className="flex justify-between">
                           <span>Pitch:</span>
                           <span>
-                            {voiceEmotion.features.pitch_mean.toFixed(0)} Hz
+                            {typeof voiceEmotion.features.pitch_mean ===
+                            "number"
+                              ? `${voiceEmotion.features.pitch_mean.toFixed(0)} Hz`
+                              : "-"}
                           </span>
                         </div>
                         <div className="flex justify-between">
                           <span>Energy:</span>
                           <span>
-                            {(voiceEmotion.features.energy_mean * 100).toFixed(
-                              1,
-                            )}
-                            %
+                            {typeof voiceEmotion.features.energy_mean ===
+                            "number"
+                              ? `${(voiceEmotion.features.energy_mean * 100).toFixed(1)}%`
+                              : "-"}
                           </span>
                         </div>
                       </div>
@@ -1073,25 +1392,84 @@ export default function VideoDisplay({
               </div>
             )}
 
-            {/* Live Transcript Display */}
-            {(transcript ||
-              aiResponse ||
-              sentiment ||
-              isRetrievingMemories) && (
+            {/* Live Transcription + Pending Queue (independent box) */}
+            {(liveTranscript || lastLiveSnapshot || pendingInputs.length > 0) && (
               <div className="mt-8 p-5 bg-gradient-to-br from-green-900/40 to-black/60 rounded-xl w-full border-2 border-green-400/50 backdrop-blur-sm shadow-lg flex-shrink-0">
-                {transcript && (
+                <p className="text-xs text-green-300 font-semibold mb-3 uppercase tracking-widest flex items-center gap-2">
+                  ⚡ Live Transcription (While Speaking)
+                </p>
+                {liveTranscript ? (
                   <>
-                    <p className="text-xs text-green-300 font-semibold mb-3 uppercase tracking-widest flex items-center gap-2">
-                      ⚡ Real-Time Transcript
-                    </p>
                     <p className="text-xl font-bold text-white leading-relaxed">
-                      &ldquo;{transcript}&rdquo;
+                      &ldquo;{liveTranscript}&rdquo;
                     </p>
                     <p className="text-xs text-green-300 mt-2 flex items-center gap-2">
                       <span className="inline-block w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
                       Streaming live from your audio
                     </p>
                   </>
+                ) : lastLiveSnapshot ? (
+                  <>
+                    <p className="text-xl font-bold text-white leading-relaxed">
+                      &ldquo;{lastLiveSnapshot}&rdquo;
+                    </p>
+                    <p className="text-xs text-green-300 mt-2">
+                      Last captured live input
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-green-200/90">Listening for your next input...</p>
+                )}
+
+                {pendingInputs.length > 0 && (
+                  <div className="mt-4 p-3 bg-black/30 rounded-lg border border-green-400/30">
+                    <p className="text-xs text-green-300 font-semibold mb-2">
+                      📚 Pending Inputs Queue ({pendingInputs.length})
+                    </p>
+                    <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                      {pendingInputs.map((item) => (
+                        <div
+                          key={item.id}
+                          className="text-xs text-green-100 bg-green-900/30 border border-green-500/30 rounded-md px-3 py-2"
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="uppercase tracking-wide text-green-300/90">
+                              {item.source === "manual"
+                                ? "Done Speaking"
+                                : item.source === "silence"
+                                  ? "Silence Threshold"
+                                  : "Auto"}
+                            </span>
+                            <span className="text-green-200/70">
+                              {typeof item.processingId === "number"
+                                ? `#${item.processingId}`
+                                : "Queued"}
+                            </span>
+                          </div>
+                          <p className="leading-relaxed">&ldquo;{item.text}&rdquo;</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Final Transcript & Response */}
+            {(finalTranscript ||
+              aiResponse ||
+              sentiment ||
+              isRetrievingMemories) && (
+              <div className="mt-8 p-5 bg-gradient-to-br from-green-900/40 to-black/60 rounded-xl w-full border-2 border-green-400/50 backdrop-blur-sm shadow-lg flex-shrink-0">
+                {finalTranscript && (
+                  <div className="p-4 bg-gradient-to-br from-emerald-900/40 to-teal-900/40 rounded-lg border border-emerald-400/30">
+                    <p className="text-xs text-emerald-300 font-semibold mb-2 flex items-center gap-2">
+                      🧾 Final Transcript (Used For Response)
+                    </p>
+                    <p className="text-base text-white leading-relaxed">
+                      &ldquo;{finalTranscript}&rdquo;
+                    </p>
+                  </div>
                 )}
 
                 {/* Sentiment Analysis Display */}

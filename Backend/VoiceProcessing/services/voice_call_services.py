@@ -80,6 +80,7 @@ class SpeechToTextService:
             def transcribe_sync():
                 from openai import OpenAI as GroqOpenAI
                 from django.conf import settings as django_settings
+
                 groq_client = GroqOpenAI(
                     api_key=django_settings.GROQ_API_KEY,
                     base_url="https://api.groq.com/openai/v1",
@@ -92,7 +93,11 @@ class SpeechToTextService:
                         temperature=0.0,
                         prompt=STT_CONTEXT_PROMPT,
                     )
-                return response if isinstance(response, str) else getattr(response, "text", "")
+                return (
+                    response
+                    if isinstance(response, str)
+                    else getattr(response, "text", "")
+                )
 
             print("🔄 Calling Groq Whisper API...")
             transcript = await asyncio.to_thread(transcribe_sync)
@@ -120,11 +125,11 @@ class LLMService:
     # """Service for LLM-based response generation using OpenRouter API (OpenAI SDK)"""
 
     def __init__(self):
-        # Initialize async OpenAI client pointed at OpenRouter
-        self.model = "deepseek/deepseek-r1"
+        # Initialize async OpenAI client pointed at Groq
+        self.model = "llama-3.3-70b-versatile"
         self.client = AsyncOpenAI(
-            api_key=settings.OPENROUTER_API_KEY,
-            base_url="https://openrouter.ai/api/v1",
+            api_key=settings.GROQ_API_KEY,
+            base_url="https://api.groq.com/openai/v1",
         )
 
     async def generate_response(
@@ -147,25 +152,29 @@ class LLMService:
         # Save user message to database
         if not emotion_scores:
             emotion_scores = {emotion: 1.0}
-        
+
         await save_message_async(
             session=session,
             user_id=user_id,
             role="user",
             content=transcript,
             emotion={"primary": emotion, "scores": emotion_scores},
-            input_type="voice"
+            input_type="voice",
         )
 
         # Get last 10 messages from DB
         history_msgs = await get_last_messages_async(str(session.id), limit=10)
-        
+
         # Check if RAG should trigger
-        rag_used = await should_trigger_rag_async(transcript, {"primary": emotion, "scores": emotion_scores}, history_msgs)
-        
+        rag_used = await should_trigger_rag_async(
+            transcript, {"primary": emotion, "scores": emotion_scores}, history_msgs
+        )
+
         memory_context = ""
         if rag_used:
-            memories = await retrieve_memories_async(user_id=user_id, text=transcript, emotion={"primary": emotion}, k=3)
+            memories = await retrieve_memories_async(
+                user_id=user_id, text=transcript, emotion={"primary": emotion}, k=3
+            )
             if memories:
                 memory_str = "\n".join([f"- {m['summary']}" for m in memories])
                 memory_context = f"\n\nContext from past sessions:\n{memory_str}"
@@ -179,11 +188,11 @@ class LLMService:
         )
         if memory_context:
             system_content += memory_context
-            
+
         messages = [{"role": "system", "content": system_content}] + trimmed_history
 
         try:
-            print("🔄 Calling OpenRouter API via OpenAI SDK (DeepSeek R1)...")
+            print("🔄 Calling Groq API via OpenAI SDK...")
             print(f"📨 Sending {len(messages)} messages to API")
 
             response = await self.client.chat.completions.create(
@@ -191,10 +200,6 @@ class LLMService:
                 messages=messages,
                 temperature=0.7,
                 max_tokens=150,
-                extra_headers={
-                    "HTTP-Referer": "https://ai-mirror.app",
-                    "X-Title": "AI-Mirror-Voice-Call",
-                },
             )
 
             ai_text = response.choices[0].message.content
@@ -214,7 +219,7 @@ class LLMService:
                 role="assistant",
                 content=ai_text,
                 rag_used=rag_used,
-                input_type="voice"
+                input_type="voice",
             )
 
             return {"text": ai_text, "rag_used": rag_used}
@@ -468,11 +473,11 @@ class VoiceCallPipelineService:
             print("\n📍 STEP 3: Generate AI Response (OpenRouter - DeepSeek R1)")
             print("-" * 40)
             llm_result = await self.llm_service.generate_response(
-                session=session, 
+                session=session,
                 user_id=user_id,
-                transcript=transcript, 
+                transcript=transcript,
                 emotion=fused_emotion,
-                emotion_scores=fusion_result.get("scores")
+                emotion_scores=fusion_result.get("scores"),
             )
             ai_response = llm_result.get("text", "")
             results["ai_response"] = ai_response

@@ -79,20 +79,27 @@ def _set_session_rag_summary_written(session_id: str, written: bool) -> None:
                 [bool(written), str(session_id)],
             )
     except Exception as error:
-        logger.warning("Unable to persist rag_summary_written for session %s: %s", session_id, error)
+        logger.warning(
+            "Unable to persist rag_summary_written for session %s: %s",
+            session_id,
+            error,
+        )
 
 
 def get_last_messages(session_id: str, limit: int = 10) -> List[Message]:
     recent = list(
-        Message.objects.filter(session_id=session_id)
-        .order_by("-created_at", "-id")[:limit]
+        Message.objects.filter(session_id=session_id).order_by("-created_at", "-id")[
+            :limit
+        ]
     )
     recent.reverse()
     return recent
 
 
 def _same_emotion_in_last_3(recent_messages: List[Message]) -> bool:
-    user_messages = [item for item in recent_messages if item.role == "user" and item.emotion_primary]
+    user_messages = [
+        item for item in recent_messages if item.role == "user" and item.emotion_primary
+    ]
     last_three = user_messages[-3:]
     if len(last_three) < 3:
         return False
@@ -100,7 +107,9 @@ def _same_emotion_in_last_3(recent_messages: List[Message]) -> bool:
     return all(item.emotion_primary == first for item in last_three)
 
 
-def should_trigger_rag(text: str, emotion: Dict[str, Any], recent_messages: List[Message]) -> bool:
+def should_trigger_rag(
+    text: str, emotion: Dict[str, Any], recent_messages: List[Message]
+) -> bool:
     max_score = max(emotion.get("scores", {}).values(), default=0.0)
     if max_score >= 0.6:
         print(f"💭 RAG checks passed! High emotional intensity ({max_score:.2f})")
@@ -123,7 +132,9 @@ def should_trigger_rag(text: str, emotion: Dict[str, Any], recent_messages: List
     return False
 
 
-def retrieve_memories(user_id: int, text: str, emotion: Dict[str, Any], k: int = 3) -> List[Dict[str, Any]]:
+def retrieve_memories(
+    user_id: int, text: str, emotion: Dict[str, Any], k: int = 3
+) -> List[Dict[str, Any]]:
     print(f"🔍 Retrieving top {k} related memories from FAISS...")
     query = f"{text}\nPrimary emotion: {emotion.get('primary', 'neutral')}"
     memories = get_memory_store().search(query, user_id=user_id, k=k)
@@ -134,7 +145,9 @@ def retrieve_memories(user_id: int, text: str, emotion: Dict[str, Any], k: int =
     return memories
 
 
-def build_prompt(stm: List[Message], memories: List[Dict[str, Any]], user_input: str) -> List[Dict[str, str]]:
+def build_prompt(
+    stm: List[Message], memories: List[Dict[str, Any]], user_input: str
+) -> List[Dict[str, str]]:
     system_prompt = (
         "You are a mental health and psychology support assistant using therapy-informed communication. "
         "Answer the user's direct question first, then offer emotional support when relevant. "
@@ -148,7 +161,9 @@ def build_prompt(stm: List[Message], memories: List[Dict[str, Any]], user_input:
     memory_block = "\n".join([f"- {item['summary']}" for item in memories[:3]])
 
     if memory_block:
-        context_block = f"Conversation:\n{stm_block}\n\nRelevant past reflections:\n{memory_block}"
+        context_block = (
+            f"Conversation:\n{stm_block}\n\nRelevant past reflections:\n{memory_block}"
+        )
     else:
         context_block = f"Conversation:\n{stm_block}"
 
@@ -159,15 +174,17 @@ def build_prompt(stm: List[Message], memories: List[Dict[str, Any]], user_input:
     ]
 
 
-def generate_response(prompt_messages: List[Dict[str, str]], emotion: Dict[str, Any]) -> str:
-    api_key = getattr(settings, "OPENROUTER_API_KEY", "")
-    model = "openai/gpt-4o-mini"
+def generate_response(
+    prompt_messages: List[Dict[str, str]], emotion: Dict[str, Any]
+) -> str:
+    api_key = getattr(settings, "GROQ_API_KEY", "")
+    model = "llama-3.3-70b-versatile"
 
     if not api_key:
         return "I want to help. Share a bit more detail and I will respond directly."
 
     try:
-        client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=api_key)
+        client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=api_key)
         response = client.chat.completions.create(
             model=model,
             messages=prompt_messages,
@@ -201,7 +218,9 @@ def summarize_session(messages: List[Message]) -> Dict[str, Any]:
             for key, value in message.emotion_scores.items():
                 emotion_counts[key] = emotion_counts.get(key, 0.0) + float(value)
         elif message.emotion_primary:
-            emotion_counts[message.emotion_primary] = emotion_counts.get(message.emotion_primary, 0.0) + 1.0
+            emotion_counts[message.emotion_primary] = (
+                emotion_counts.get(message.emotion_primary, 0.0) + 1.0
+            )
 
     if not emotion_counts:
         emotion_counts = {"neutral": 1.0}
@@ -210,7 +229,9 @@ def summarize_session(messages: List[Message]) -> Dict[str, Any]:
     total = sum(emotion_counts.values()) or 1.0
     normalized = {
         key: round(value / total, 4)
-        for key, value in sorted(emotion_counts.items(), key=lambda item: item[1], reverse=True)[:3]
+        for key, value in sorted(
+            emotion_counts.items(), key=lambda item: item[1], reverse=True
+        )[:3]
     }
 
     transcript = _serialize_summary(messages)
@@ -225,7 +246,9 @@ def summarize_session(messages: List[Message]) -> Dict[str, Any]:
         {"role": "user", "content": transcript[:6000]},
     ]
 
-    text_summary = generate_response(summary_prompt, {"primary": dominant, "scores": normalized})
+    text_summary = generate_response(
+        summary_prompt, {"primary": dominant, "scores": normalized}
+    )
 
     return {
         "summary": text_summary,
@@ -234,7 +257,9 @@ def summarize_session(messages: List[Message]) -> Dict[str, Any]:
     }
 
 
-def process_message(session: Session, user_id: int, content: str, input_type: str = "text") -> Dict[str, Any]:
+def process_message(
+    session: Session, user_id: int, content: str, input_type: str = "text"
+) -> Dict[str, Any]:
     text = transcribe_if_needed(content, input_type=input_type)
     if not text:
         raise ValueError("Text is required")
@@ -259,7 +284,9 @@ def process_message(session: Session, user_id: int, content: str, input_type: st
         rag_used = should_trigger_rag(text, emotion, stm)
         memories: List[Dict[str, Any]] = []
         if rag_used:
-            memories = retrieve_memories(user_id=user_id, text=text, emotion=emotion, k=3)
+            memories = retrieve_memories(
+                user_id=user_id, text=text, emotion=emotion, k=3
+            )
 
         prompt = build_prompt(stm=stm, memories=memories, user_input=text)
         assistant_text = generate_response(prompt, emotion)
@@ -325,7 +352,9 @@ def end_session_and_embed(session: Session, user_id: int) -> Dict[str, Any]:
             "rag_summary_written": bool(vector_saved),
         }
 
-    messages = list(Message.objects.filter(session_id=session.id).order_by("created_at", "id"))
+    messages = list(
+        Message.objects.filter(session_id=session.id).order_by("created_at", "id")
+    )
     summary_data = summarize_session(messages)
 
     session_summary = SessionSummary.objects.create(
@@ -365,10 +394,12 @@ def end_session_and_embed(session: Session, user_id: int) -> Dict[str, Any]:
         "rag_summary_written": bool(vector_saved),
     }
 
+
 # ─── Async Wrappers for WebSockets (Voice/Video) ─────────────────────────────
 save_message_async = sync_to_async(save_message, thread_sensitive=True)
 get_last_messages_async = sync_to_async(get_last_messages, thread_sensitive=True)
 should_trigger_rag_async = sync_to_async(should_trigger_rag, thread_sensitive=True)
 retrieve_memories_async = sync_to_async(retrieve_memories, thread_sensitive=True)
-end_session_and_embed_async = sync_to_async(end_session_and_embed, thread_sensitive=True)
-
+end_session_and_embed_async = sync_to_async(
+    end_session_and_embed, thread_sensitive=True
+)

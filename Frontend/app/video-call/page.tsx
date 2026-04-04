@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { motion } from "framer-motion";
 import { Video, ArrowLeft, Brain } from "lucide-react";
-import VideoDisplay from "./VideoDisplay";
+import dynamic from "next/dynamic";
+
+const VideoDisplay = dynamic(() => import("./VideoDisplay"), { ssr: false });
 
 export default function VideoCallPage() {
   const router = useRouter();
@@ -141,7 +143,9 @@ export default function VideoCallPage() {
           <div className="flex items-center gap-4">
             <div className="hidden md:flex items-center gap-3">
               <div className="text-right">
-                <p className="text-sm font-semibold text-neutral-900">{userName}</p>
+                <p className="text-sm font-semibold text-neutral-900">
+                  {userName}
+                </p>
               </div>
               {getDisplayProfileImageUrl() ? (
                 <img

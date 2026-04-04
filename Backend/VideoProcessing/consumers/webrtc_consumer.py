@@ -42,6 +42,7 @@ from common.utils.constants import (
     WEBRTC_SILENCE_CHECK_INTERVAL_MS,
     WEBRTC_MIN_FRAMES_BEFORE_PROCESSING,
     WEBRTC_MAX_BUFFER_FRAMES,
+    WEBRTC_MERGE_WINDOW_SECONDS,
 )
 from common.utils.logging_config import webrtc_logger as logger
 
@@ -119,26 +120,21 @@ async def generate_ai_response(
         logger.info(f"Generating AI response for emotion: {emotion}")
 
         client = AsyncOpenAI(
-            api_key=settings.OPENROUTER_API_KEY,
-            base_url="https://openrouter.ai/api/v1",
+            api_key=settings.GROQ_API_KEY,
+            base_url="https://api.groq.com/openai/v1",
         )
 
         messages = [{"role": "system", "content": system_prompt}] + trimmed_history
 
         response = await asyncio.wait_for(
             client.chat.completions.create(
-                model="deepseek/deepseek-chat",
+                model="llama-3.3-70b-versatile",
                 messages=messages,
                 max_tokens=150,
                 temperature=0.7,
-                extra_headers={
-                    "HTTP-Referer": "https://ai-mirror.app",
-                    "X-Title": "AI-Mirror-App",
-                },
             ),
             timeout=20,
         )
-
         ai_text = response.choices[0].message.content.strip()
         logger.info(f"AI RESPONSE: '{ai_text}'")
         print(f"🎉 AI RESPONSE: '{ai_text}'")
@@ -178,17 +174,28 @@ class AudioProcessor(MediaStreamTrack):
         self.last_audio_time = None
         self.is_processing = False
         self.frame_count = 0
-        self.silence_threshold = (
-            1.5  # Increased to 1.5s to allow more natural speech pauses
-        )
-        self.min_frames = (
-            25  # Increased to 0.5 seconds minimum for better speech capture
-        )
-        self.max_frames = 150  # Maximum buffer size (3 seconds)
+        self.silence_threshold = WEBRTC_SILENCE_THRESHOLD_SECONDS
+        self.min_frames = WEBRTC_MIN_FRAMES_BEFORE_PROCESSING
+        self.max_frames = WEBRTC_MAX_BUFFER_FRAMES
+        self.merge_window_seconds = WEBRTC_MERGE_WINDOW_SECONDS
+        self.pending_process_task = None
+        # Live voice-emotion updates while speaking.
+        self.live_emit_interval_seconds = 1.0
+        self.live_window_frames = 80
+        self.live_emit_inflight = False
+        self.last_live_emit_at = 0.0
+        self.processing_cycle_id = 0
         self._vad_warned = False
         self._last_accepted_transcript = ""
         self._last_accepted_transcript_at = 0.0
-        logger.info("🎤 AudioProcessor initialized with adaptive processing")
+        logger.info(
+            "🎤 AudioProcessor initialized: silence_threshold=%.2fs merge_window=%.2fs min_frames=%d max_frames=%d live_interval=%.2fs",
+            self.silence_threshold,
+            self.merge_window_seconds,
+            self.min_frames,
+            self.max_frames,
+            self.live_emit_interval_seconds,
+        )
 
         # Start background task to check for silence
         # asyncio.create_task(self._silence_checker())
@@ -201,13 +208,13 @@ class AudioProcessor(MediaStreamTrack):
         logger.info("Silence checker started")
         """Background task to check for silence and trigger processing"""
         while True:
-            logger.info(
+            logger.debug(
                 "Silence checker loop: buffer=%d, is_processing=%s, last_audio_time=%s",
                 len(self.audio_buffer),
                 self.is_processing,
                 self.last_audio_time,
             )
-            await asyncio.sleep(0.3)  # Check every 300ms for faster response
+            await asyncio.sleep(WEBRTC_SILENCE_CHECK_INTERVAL_MS / 1000.0)
 
             # Diagnostic logging for condition checks
             if self.is_processing:
@@ -235,20 +242,66 @@ class AudioProcessor(MediaStreamTrack):
                         time_since_last_audio,
                         len(self.audio_buffer),
                     )
-                    logger.info(
-                        f"🔇 Detected {time_since_last_audio:.2f}s silence, processing {len(self.audio_buffer)} frames"
-                    )
-                    asyncio.create_task(self.process_audio())
+                    if (
+                        not self.pending_process_task
+                        or self.pending_process_task.done()
+                    ):
+                        logger.info(
+                            "🔇 Silence reached; waiting merge window %.2fs before processing",
+                            self.merge_window_seconds,
+                        )
+                        self.pending_process_task = asyncio.create_task(
+                            self._process_after_merge_window()
+                        )
+
+    async def _process_after_merge_window(self):
+        """Delay processing slightly so short pauses are merged into same turn."""
+        try:
+            await asyncio.sleep(self.merge_window_seconds)
+
+            if self.is_processing or not self.last_audio_time:
+                return
+
+            time_since_last_audio = (
+                asyncio.get_event_loop().time() - self.last_audio_time
+            )
+            if time_since_last_audio < self.merge_window_seconds:
+                return
+
+            if len(self.audio_buffer) < self.min_frames:
+                return
+
+            asyncio.create_task(self.process_audio())
+        except asyncio.CancelledError:
+            return
 
     async def recv(self):
-        logger.info("recv: received audio frame, buffer now %d", len(self.audio_buffer))
+        logger.debug(
+            "recv: received audio frame, buffer now %d", len(self.audio_buffer)
+        )
         """Receive audio frames and buffer them"""
         frame = await self.track.recv()
+
+        # User resumed speaking; cancel pending finalize task.
+        if self.pending_process_task and not self.pending_process_task.done():
+            self.pending_process_task.cancel()
+            self.pending_process_task = None
 
         # Buffer audio frames
         self.audio_buffer.append(frame)
         self.frame_count += 1
         self.last_audio_time = asyncio.get_event_loop().time()
+
+        # Emit live voice emotion periodically while user is speaking.
+        now = asyncio.get_event_loop().time()
+        if (
+            not self.is_processing
+            and not self.live_emit_inflight
+            and len(self.audio_buffer) >= self.min_frames
+            and (now - self.last_live_emit_at) >= self.live_emit_interval_seconds
+        ):
+            self.last_live_emit_at = now
+            asyncio.create_task(self._emit_live_voice_emotion())
 
         # Log periodically
         if self.frame_count % 100 == 0:
@@ -264,6 +317,70 @@ class AudioProcessor(MediaStreamTrack):
             asyncio.create_task(self.process_audio())
 
         return frame
+
+    async def _emit_live_voice_emotion(self):
+        """Analyze a recent audio window and push live tone updates to frontend."""
+        if self.live_emit_inflight:
+            return
+
+        self.live_emit_inflight = True
+        try:
+            recent_frames = self.audio_buffer[-self.live_window_frames :]
+            if len(recent_frames) < self.min_frames:
+                return
+
+            loop = asyncio.get_event_loop()
+
+            def _analyze_recent(frames):
+                temp_path = None
+                try:
+                    with tempfile.NamedTemporaryFile(
+                        suffix=".wav", delete=False
+                    ) as tmp_file:
+                        temp_path = tmp_file.name
+
+                    output = av.open(temp_path, mode="w")
+                    stream = output.add_stream("pcm_s16le", rate=16000, layout="mono")
+                    for f in frames:
+                        for packet in stream.encode(f):
+                            output.mux(packet)
+                    for packet in stream.encode():
+                        output.mux(packet)
+                    output.close()
+
+                    with open(temp_path, "rb") as fh:
+                        wav_bytes = fh.read()
+
+                    analyzer = get_audio_emotion_analyzer()
+                    return analyzer.analyze_audio(wav_bytes)
+                except Exception as exc:
+                    logger.debug("Live voice analysis skipped: %s", exc)
+                    return None
+                finally:
+                    if temp_path and os.path.exists(temp_path):
+                        try:
+                            os.unlink(temp_path)
+                        except Exception:
+                            pass
+
+            voice_emotion = await loop.run_in_executor(
+                None, _analyze_recent, recent_frames
+            )
+
+            if voice_emotion and not voice_emotion.get("error"):
+                await self.consumer.send(
+                    text_data=json.dumps(
+                        {
+                            "type": "voice_emotion_live",
+                            "emotion": voice_emotion.get("emotion", "neutral"),
+                            "confidence": voice_emotion.get("confidence", 0.0),
+                            "features": voice_emotion.get("features", {}),
+                            "timestamp": asyncio.get_event_loop().time(),
+                        }
+                    )
+                )
+        finally:
+            self.live_emit_inflight = False
 
     def _validate_transcript_for_response(self, text: str) -> str:
         """Return sanitized transcript text if it looks valid, otherwise empty string."""
@@ -356,6 +473,9 @@ class AudioProcessor(MediaStreamTrack):
         if self.is_processing:
             return
 
+        # This cycle is now active; clear pending finalize marker.
+        self.pending_process_task = None
+
         if len(self.audio_buffer) < self.min_frames:
             logger.warning(
                 f"⚠️ Skipping processing: only {len(self.audio_buffer)} frames (need {self.min_frames})"
@@ -363,12 +483,22 @@ class AudioProcessor(MediaStreamTrack):
             return
 
         self.is_processing = True
+        self.processing_cycle_id += 1
+        processing_id = self.processing_cycle_id
         frames_to_process = len(self.audio_buffer)
-        logger.info(f"🎤 Processing {frames_to_process} audio frames")
+        logger.info(
+            "🎤 Processing %d audio frames (processing_id=%d)",
+            frames_to_process,
+            processing_id,
+        )
 
         try:
             # Send processing start indicator to frontend
-            await self.consumer.send(text_data=json.dumps({"type": "processing_start"}))
+            await self.consumer.send(
+                text_data=json.dumps(
+                    {"type": "processing_start", "processing_id": processing_id}
+                )
+            )
 
             # Convert frames to audio file
             audio_frames = self.audio_buffer.copy()
@@ -574,7 +704,30 @@ class AudioProcessor(MediaStreamTrack):
             # stt_task = loop.run_in_executor(None, _transcribe_audio, tmp_path)
             stt_task = loop.run_in_executor(None, _transcribe_audio, audio_bytes)
 
-            voice_emotion, text = await asyncio.gather(voice_emotion_task, stt_task)
+            # Prioritize STT path so response generation doesn't wait too long
+            # for potentially expensive voice feature extraction.
+            text = await stt_task
+            try:
+                voice_emotion = await asyncio.wait_for(voice_emotion_task, timeout=0.4)
+            except asyncio.TimeoutError:
+                logger.warning("Voice emotion timed out; using neutral fallback")
+                voice_emotion = {
+                    "emotion": "neutral",
+                    "confidence": 0.0,
+                    "features": {},
+                    "error": "timeout",
+                }
+            except Exception as emotion_err:
+                logger.warning(
+                    "Voice emotion failed (%s); using neutral fallback", emotion_err
+                )
+                voice_emotion = {
+                    "emotion": "neutral",
+                    "confidence": 0.0,
+                    "features": {},
+                    "error": str(emotion_err),
+                }
+
             text = self._validate_transcript_for_response(text)
 
             logger.info(f"🎤 VOICE EMOTION: {voice_emotion}")
@@ -663,6 +816,7 @@ class AudioProcessor(MediaStreamTrack):
                     text_data=json.dumps(
                         {
                             "type": "transcript",
+                            "processing_id": processing_id,
                             "text": text,
                             "sentiment": sentiment_result,
                             "fused_emotion": fused_emotion,
@@ -681,6 +835,7 @@ class AudioProcessor(MediaStreamTrack):
                     text_data=json.dumps(
                         {
                             "type": "transcript",
+                            "processing_id": processing_id,
                             "text": "",
                             "sentiment": {"emotion": "neutral", "confidence": 0.0},
                             "fused_emotion": fused_emotion,
@@ -714,6 +869,7 @@ class WebRTCConsumer(AsyncWebsocketConsumer):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.pc = None
+        self.audio_processor = None
         self.room_group_name = "webrtc_room"
         # Most recent face emotion received from frontend via EmotionConsumer → channel layer
         self.face_emotion = None
@@ -791,6 +947,16 @@ class WebRTCConsumer(AsyncWebsocketConsumer):
                 await self.send(text_data=json.dumps({"type": "pong"}))
                 return
 
+            if msg_type == "force_process":
+                if (
+                    self.audio_processor
+                    and not self.audio_processor.is_processing
+                    and len(self.audio_processor.audio_buffer)
+                    >= self.audio_processor.min_frames
+                ):
+                    asyncio.create_task(self.audio_processor.process_audio())
+                return
+
             if msg_type == "offer":
                 await self.handle_offer(message)
             elif msg_type == "answer":
@@ -833,8 +999,35 @@ class WebRTCConsumer(AsyncWebsocketConsumer):
                     logger.info(
                         "🎤 Setting up audio processor for incoming audio track"
                     )
+                    # Prime frontend state immediately on call start.
+                    await self.send(
+                        text_data=json.dumps(
+                            {
+                                "type": "voice_emotion",
+                                "emotion": "neutral",
+                                "confidence": 0.0,
+                                "features": {},
+                                "timestamp": asyncio.get_event_loop().time(),
+                            }
+                        )
+                    )
+                    await self.send(
+                        text_data=json.dumps(
+                            {
+                                "type": "fused_emotion",
+                                "emotion": "neutral",
+                                "confidence": 0.0,
+                                "scores": {"neutral": 1.0},
+                                "modalities_used": ["voice"],
+                                "modality_emotions": {"voice": "neutral"},
+                                "timestamp": asyncio.get_event_loop().time(),
+                            }
+                        )
+                    )
+
                     # Wrap audio track with processor
                     audio_processor = AudioProcessor(track, self)
+                    self.audio_processor = audio_processor
                     logger.info("✅ AudioProcessor created and ready to receive frames")
 
                     # Start silence checker with exception logging

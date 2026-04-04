@@ -414,3 +414,11 @@ def get_audio_emotion_analyzer() -> AudioEmotionAnalyzer:
         _analyzer_instance = AudioEmotionAnalyzer()
         logger.info("Created new AudioEmotionAnalyzer singleton instance")
     return _analyzer_instance
+
+
+def preload_audio_emotion_analyzer() -> None:
+    """Best-effort preload to reduce first-turn latency in voice/video calls."""
+    try:
+        get_audio_emotion_analyzer()
+    except Exception as exc:
+        logger.warning("Audio emotion analyzer preload failed: %s", exc)
