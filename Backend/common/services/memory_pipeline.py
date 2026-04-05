@@ -110,26 +110,8 @@ def _same_emotion_in_last_3(recent_messages: List[Message]) -> bool:
 def should_trigger_rag(
     text: str, emotion: Dict[str, Any], recent_messages: List[Message]
 ) -> bool:
-    max_score = max(emotion.get("scores", {}).values(), default=0.0)
-    if max_score >= 0.6:
-        print(f"💭 RAG checks passed! High emotional intensity ({max_score:.2f})")
-        return True
-
-    if _same_emotion_in_last_3(recent_messages):
-        print("💭 RAG checks passed! Extended emotional state detected.")
-        return True
-
-    lowered = text.lower()
-    for keyword in KEYWORDS:
-        if keyword in lowered:
-            print(f"💭 RAG checks passed! Trigger keyword detected: '{keyword}'")
-            return True
-
-    if len(recent_messages) >= 8:
-        print("💭 RAG checks passed! Extended conversation detected (8+ messages).")
-        return True
-
-    return False
+    print("💭 RAG always triggered!")
+    return True
 
 
 def retrieve_memories(
@@ -312,6 +294,11 @@ def process_message(
 
 
 def end_session_and_embed(session: Session, user_id: int) -> Dict[str, Any]:
+    # Mark session as ended first so history is reliable even if summarization fails.
+    if session.ended_at is None:
+        session.ended_at = timezone.now()
+        session.save(update_fields=["ended_at"])
+
     if SessionSummary.objects.filter(session_id=session.id).exists():
         summary = SessionSummary.objects.get(session_id=session.id)
 

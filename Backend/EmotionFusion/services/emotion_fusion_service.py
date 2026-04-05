@@ -76,9 +76,9 @@ class EmotionFusionService:
 
     # Modality reliability weights (must sum to 1.0 across all 3)
     MODALITY_WEIGHTS: Dict[str, float] = {
-        "face": 0.45,  # Most direct — visual expression is hardest to fake
-        "text": 0.35,  # High semantic content — words carry strong meaning
-        "voice": 0.20,  # Rule-based acoustic features — lower accuracy
+        "face": 0.15,  # Video/facial expressions — lower weight
+        "text": 0.60,  # High semantic content — strongest signal for emotion
+        "voice": 0.25,  # Audio features — moderate weight
     }
 
     # Label-to-common-emotion maps per modality

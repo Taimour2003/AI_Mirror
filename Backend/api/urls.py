@@ -5,6 +5,7 @@ from .views import (
     ProtectedView,
     TextEmotionAnalysisView,
     HelloView,
+    ResetPasswordView,
 )
 
 app_name = "api"
@@ -14,6 +15,7 @@ urlpatterns = [
     path("register/", RegisterView.as_view(), name="register"),
     path("token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    path("reset-password/", ResetPasswordView.as_view(), name="reset_password"),
     
     # Protected endpoint example
     path("protected/", ProtectedView.as_view(), name="protected"),

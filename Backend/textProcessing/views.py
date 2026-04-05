@@ -184,9 +184,9 @@ class SessionsListView(APIView):
                 )
 
             sessions = (
-                Session.objects.filter(user_id=user_id, ended_at__isnull=False)
+                Session.objects.filter(user_id=user_id)
                 .select_related("summary")
-                .order_by("-ended_at", "-started_at")
+                .order_by("-started_at")
             )
 
             data = [_serialize_session_row(session) for session in sessions]
@@ -217,9 +217,9 @@ class RecentSessionsView(APIView):
                 limit = 3
 
             sessions = (
-                Session.objects.filter(user_id=user_id, ended_at__isnull=False)
+                Session.objects.filter(user_id=user_id)
                 .select_related("summary")
-                .order_by("-ended_at", "-started_at")[:limit]
+                .order_by("-started_at")[:limit]
             )
 
             data = [_serialize_session_row(session) for session in sessions]

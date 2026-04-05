@@ -1,8 +1,10 @@
 from typing import List, Optional, Dict
 import json
 import asyncio
+from urllib.parse import parse_qs
 
 from channels.generic.websocket import AsyncWebsocketConsumer
+from asgiref.sync import sync_to_async
 
 from common.utils.constants import VAD_SILENCE_THRESHOLD_SECONDS
 from common.utils.logging_config import consumer_logger as logger
@@ -38,7 +40,25 @@ from voiceProcessing.permissions.voice_call_permissions import (
     VoiceCallSecurityValidator,
 )
 
+from django.contrib.auth import get_user_model
+from textProcessing.models import Session
+from textProcessing.views import _resolve_auth_uuid_from_email
+
 import base64
+
+# Helper function to create voice session
+@sync_to_async
+def get_or_create_voice_session(user_id):
+    """Create a new voice call session."""
+    from django.utils import timezone
+    session = Session(
+        user_id=user_id,
+        session_type="voice",
+        started_at=timezone.now()
+    )
+    session.save()
+    return session
+
 
 class VoiceCallConsumer(AsyncWebsocketConsumer):
     """
@@ -74,13 +94,6 @@ class VoiceCallConsumer(AsyncWebsocketConsumer):
 
         logger.info("VoiceCallConsumer instance created")
 
-from textProcessing.models import Session
-from asgiref.sync import sync_to_async
-
-@sync_to_async
-def get_or_create_voice_session(user_id):
-    return Session.objects.create(user_id=user_id, session_type="voice")
-
     async def connect(self) -> None:
         """Handle WebSocket connection and initialize room."""
         # Check permissions
@@ -108,18 +121,26 @@ def get_or_create_voice_session(user_id):
         await self.channel_layer.group_add("global_emotions", self.channel_name)
         await self.accept()
 
-        user = self.scope.get("user")
-        if user and user.is_authenticated:
-            self.user_id = user.id
-        else:
-            from django.contrib.auth import get_user_model
-            def get_fallback_user():
-                User = get_user_model()
-                first_user = User.objects.first()
-                return first_user.id if first_user else 1
-            
-            import asgiref.sync
-            self.user_id = await asgiref.sync.sync_to_async(get_fallback_user)()
+        # Extract user email from query params
+        query_string = self.scope.get("query_string", b"").decode("utf-8")
+        query_params = parse_qs(query_string)
+        user_email = query_params.get("user_email", [None])[0]
+
+        # Resolve user ID from email (same as REST API)
+        def resolve_user():
+            user_id = _resolve_auth_uuid_from_email(user_email)
+            if user_id:
+                return user_id
+            user = self.scope.get("user")
+            if user and user.is_authenticated:
+                return user.id
+            return None
+
+        self.user_id = await sync_to_async(resolve_user)()
+        if not self.user_id:
+            logger.error("❌ Unable to resolve user ID from WebSocket connection")
+            await self.close(code=4001)
+            return
 
         self.db_session = await get_or_create_voice_session(self.user_id)
 
@@ -140,13 +161,26 @@ def get_or_create_voice_session(user_id):
                 msg_type = data.get("type")
 
                 # Validate message type
-                allowed_types = ["audio_data", "video_frame"]
+                allowed_types = ["audio_data", "video_frame", "end_call"]
                 is_valid, error = MessageValidator.validate_message_type(
                     msg_type, allowed_types
                 )
 
                 if not is_valid:
                     print(f"❓ {error}")
+                    return
+
+                if msg_type == "end_call":
+                    # End session immediately when user presses end call
+                    print("📞 End call received - ending session...")
+                    if hasattr(self, "db_session") and self.db_session:
+                        from common.services.memory_pipeline import end_session_and_embed_async
+                        try:
+                            await end_session_and_embed_async(self.db_session, self.user_id)
+                            print(f"✅ Session {self.db_session.id} summarized and embedded.")
+                        except Exception as e:
+                            print(f"❌ Failed to summarize session on end call: {e}")
+                    await self.close()
                     return
 
                 if msg_type == "audio_data":

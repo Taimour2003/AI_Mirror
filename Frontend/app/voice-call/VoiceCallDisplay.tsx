@@ -1,6 +1,7 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
 import { Mic, MicOff, PhoneOff, Video } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -15,6 +16,7 @@ interface VoiceCallDisplayProps {
   userName: string;
   avatar: Avatar;
   userProfilePictureUrl: string;
+  userEmail?: string;
   onEndCall: () => void;
 }
 
@@ -22,9 +24,11 @@ export default function VoiceCallDisplay({
   userName,
   avatar,
   userProfilePictureUrl,
+  userEmail,
   onEndCall,
 }: VoiceCallDisplayProps) {
   const router = useRouter();
+  const { data: session } = useSession();
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [micActive, setMicActive] = useState(false);
@@ -48,6 +52,8 @@ export default function VoiceCallDisplay({
   const [aiResponse, setAiResponse] = useState<string>("");
   const [isRetrievingMemories, setIsRetrievingMemories] = useState(false);
   const [isAISpeaking, setIsAISpeaking] = useState(false);
+  const [isPushToTalkEnabled, setIsPushToTalkEnabled] = useState(false);
+  const [isHoldingToTalk, setIsHoldingToTalk] = useState(false);
   const [connectionStatus, setConnectionStatus] =
     useState<string>("Connecting...");
   const [audioLevel, setAudioLevel] = useState<number>(0);
@@ -57,7 +63,19 @@ export default function VoiceCallDisplay({
   const reconnectAttemptsRef = useRef<number>(0);
   const isEndingCallRef = useRef<boolean>(false);
   const activeTtsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const lastCommittedTranscriptRef = useRef<string>("");
+  const isPushToTalkEnabledRef = useRef<boolean>(false);
+  const resolvedUserEmailRef = useRef<string>("");
   const maxReconnectAttempts = 5;
+  const resolvedUserEmail = (userEmail || session?.user?.email || "").trim();
+
+  useEffect(() => {
+    isPushToTalkEnabledRef.current = isPushToTalkEnabled;
+  }, [isPushToTalkEnabled]);
+
+  useEffect(() => {
+    resolvedUserEmailRef.current = resolvedUserEmail;
+  }, [resolvedUserEmail]);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const signallingWsRef = useRef<WebSocket | null>(null);
@@ -82,6 +100,49 @@ export default function VoiceCallDisplay({
 
     setIsAISpeaking(false);
     setIsProcessing(false);
+  };
+
+  const setLocalAudioEnabled = (enabled: boolean) => {
+    if (!mediaStreamRef.current) return;
+    mediaStreamRef.current.getAudioTracks().forEach((track) => {
+      track.enabled = enabled && !isMuted;
+    });
+  };
+
+  const handleForceProcess = () => {
+    if (signallingWsRef.current?.readyState === WebSocket.OPEN) {
+      signallingWsRef.current.send(JSON.stringify({ type: "force_process" }));
+      setIsProcessing(true);
+    }
+  };
+
+  const enablePushToTalk = (enabled: boolean) => {
+    setIsPushToTalkEnabled(enabled);
+    setIsHoldingToTalk(false);
+
+    if (signallingWsRef.current?.readyState === WebSocket.OPEN) {
+      signallingWsRef.current.send(
+        JSON.stringify({ type: "turn_mode", manual: enabled }),
+      );
+    }
+
+    if (enabled) {
+      setLocalAudioEnabled(false);
+    } else {
+      setLocalAudioEnabled(true);
+    }
+  };
+
+  const startHoldingToTalk = () => {
+    if (!isPushToTalkEnabled) return;
+    setIsHoldingToTalk(true);
+    setLocalAudioEnabled(true);
+  };
+
+  const stopHoldingToTalk = () => {
+    if (!isPushToTalkEnabled) return;
+    setIsHoldingToTalk(false);
+    setLocalAudioEnabled(false);
   };
 
   const handleEndCallClick = () => {
@@ -135,7 +196,32 @@ export default function VoiceCallDisplay({
 
   useEffect(() => {
     let isMounted = true;
+    let waitForEmailTimer: NodeJS.Timeout | null = null;
+
+    const clearWaitForEmailTimer = () => {
+      if (waitForEmailTimer) {
+        clearTimeout(waitForEmailTimer);
+        waitForEmailTimer = null;
+      }
+    };
+
+    const waitForResolvedEmail = async (): Promise<string | null> => {
+      const email = resolvedUserEmailRef.current;
+      if (email) return email;
+
+      setConnectionStatus("Waiting for sign-in...");
+      await new Promise<void>((resolve) => {
+        waitForEmailTimer = setTimeout(() => resolve(), 300);
+      });
+
+      if (!isMounted) return null;
+      return waitForResolvedEmail();
+    };
+
     const startAudioWithWebRTC = async () => {
+      const email = await waitForResolvedEmail();
+      if (!email || !isMounted) return;
+
       let stream: MediaStream | null = null;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
@@ -241,13 +327,26 @@ export default function VoiceCallDisplay({
       };
 
       // Setup signalling WebSocket
-      const ws = new WebSocket("ws://127.0.0.1:8000/ws/signalling/");
+      const wsProtocol = window.location.protocol === "https:" ? "wss" : "ws";
+      const wsHost = window.location.hostname;
+      const wsEmail = encodeURIComponent(resolvedUserEmailRef.current);
+      const ws = new WebSocket(
+        `${wsProtocol}://${wsHost}:8000/ws/signalling/?call_type=voice&user_email=${wsEmail}`,
+      );
       signallingWsRef.current = ws;
 
       ws.onopen = async () => {
         console.log("✅ Signalling WebSocket opened");
         reconnectAttemptsRef.current = 0; // Reset reconnection counter
         setConnectionStatus("Connecting...");
+
+        // Keep backend turn mode in sync after reconnects.
+        ws.send(
+          JSON.stringify({
+            type: "turn_mode",
+            manual: isPushToTalkEnabledRef.current,
+          }),
+        );
 
         // Start heartbeat to keep connection alive
         if (heartbeatIntervalRef.current) {
@@ -320,12 +419,19 @@ export default function VoiceCallDisplay({
 
             setIsProcessing(false);
 
-            // Accumulate partial transcripts for continuous display
-            setPartialTranscript((prev) => {
-              const newText = prev ? `${prev} ${msg.text}` : msg.text;
-              return newText;
-            });
-            setTranscript(msg.text);
+            const cleaned = String(msg.text || "").trim();
+            const normalized = cleaned.toLowerCase().replace(/\s+/g, " ");
+
+            // Transcript integrity: avoid duplicate turn commits.
+            if (
+              cleaned &&
+              normalized &&
+              normalized !== lastCommittedTranscriptRef.current
+            ) {
+              lastCommittedTranscriptRef.current = normalized;
+              setPartialTranscript(cleaned);
+              setTranscript(cleaned);
+            }
 
             // Update sentiment if available (text-only fallback)
             if (msg.sentiment && !msg.sentiment.error) {
@@ -344,7 +450,10 @@ export default function VoiceCallDisplay({
 
                 // Use browser's Web Speech API for text-to-speech
                 // Cancel any in-flight utterance to avoid overlap/interrupted errors.
-                if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                if (
+                  window.speechSynthesis.speaking ||
+                  window.speechSynthesis.pending
+                ) {
                   window.speechSynthesis.cancel();
                 }
 
@@ -359,7 +468,11 @@ export default function VoiceCallDisplay({
 
                 utterance.onerror = (event) => {
                   const ttsError = (event as SpeechSynthesisErrorEvent)?.error;
-                  if (!ttsError || ttsError === "canceled" || ttsError === "interrupted") {
+                  if (
+                    !ttsError ||
+                    ttsError === "canceled" ||
+                    ttsError === "interrupted"
+                  ) {
                     console.warn("ℹ️ Text-to-speech interrupted/canceled");
                     setIsAISpeaking(false);
                     return;
@@ -422,7 +535,10 @@ export default function VoiceCallDisplay({
               setAiResponse(aiText);
               setIsAISpeaking(true);
 
-              if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              if (
+                window.speechSynthesis.speaking ||
+                window.speechSynthesis.pending
+              ) {
                 window.speechSynthesis.cancel();
               }
 
@@ -433,7 +549,11 @@ export default function VoiceCallDisplay({
               utterance.onend = () => setIsAISpeaking(false);
               utterance.onerror = (event) => {
                 const ttsError = (event as SpeechSynthesisErrorEvent)?.error;
-                if (!ttsError || ttsError === "canceled" || ttsError === "interrupted") {
+                if (
+                  !ttsError ||
+                  ttsError === "canceled" ||
+                  ttsError === "interrupted"
+                ) {
                   setIsAISpeaking(false);
                   return;
                 }
@@ -513,12 +633,22 @@ export default function VoiceCallDisplay({
       };
 
       ws.onerror = (err) => {
-        console.error("❌ WebSocket error:", err);
+        console.error("❌ WebSocket error:", {
+          error: err,
+          readyState: ws.readyState,
+          url: ws.url,
+        });
         setConnectionStatus("Error");
       };
 
       ws.onclose = (event) => {
         console.log("🔌 Signalling WebSocket closed", event.code, event.reason);
+
+        if (event.code === 4001) {
+          setConnectionStatus("Auth required");
+          return;
+        }
+
         setConnectionStatus("Disconnected");
 
         // Clear heartbeat
@@ -562,6 +692,7 @@ export default function VoiceCallDisplay({
 
     return () => {
       isMounted = false;
+      clearWaitForEmailTimer();
       const stream = mediaStreamRef.current;
       if (stream) {
         stream.getTracks().forEach((track) => {
@@ -605,12 +736,16 @@ export default function VoiceCallDisplay({
   const toggleMute = () => {
     const stream = mediaStreamRef.current;
     if (stream) {
-      const audioTrack = stream.getAudioTracks()[0];
-      if (audioTrack) {
-        audioTrack.enabled = isMuted; // CRITICAL FIX: when isMuted is true (currently muted), we enable it
-        console.log(`🎤 Microphone ${isMuted ? "enabled" : "muted"}`);
-        setIsMuted(!isMuted);
-      }
+      const nextMuted = !isMuted;
+      const shouldEnableAudio =
+        !nextMuted && (!isPushToTalkEnabled || isHoldingToTalk);
+
+      stream.getAudioTracks().forEach((track) => {
+        track.enabled = shouldEnableAudio;
+      });
+
+      console.log(`🎤 Microphone ${nextMuted ? "muted" : "enabled"}`);
+      setIsMuted(nextMuted);
     }
   };
 
@@ -679,9 +814,12 @@ export default function VoiceCallDisplay({
                 {userName}
               </span>
               {getDisplayProfileImageUrl() ? (
-                <img
+                <Image
                   src={getDisplayProfileImageUrl()}
                   alt={userName}
+                  width={32}
+                  height={32}
+                  unoptimized
                   className="w-8 h-8 rounded-full object-cover border border-neutral-200 shadow-sm"
                 />
               ) : (
@@ -753,6 +891,259 @@ export default function VoiceCallDisplay({
                     style={{ width: `${(audioLevel / 255) * 100}%` }}
                   />
                 </div>
+              </div>
+            )}
+
+            {/* User Transcript and Emotions Display */}
+            {(partialTranscript ||
+              transcript ||
+              isProcessing ||
+              voiceEmotion) && (
+              <div className="max-w-md px-6 py-4 bg-white/80 backdrop-blur-sm border border-neutral-200 rounded-xl shadow-sm mt-8 w-full relative z-20">
+                <div className="flex items-center gap-2 mb-2">
+                  {isProcessing && !partialTranscript ? (
+                    <>
+                      <div className="flex gap-0.5">
+                        <span
+                          className="inline-block w-1 h-3 bg-blue-500 rounded animate-pulse"
+                          style={{ animationDelay: "0ms" }}
+                        ></span>
+                        <span
+                          className="inline-block w-1 h-3 bg-blue-500 rounded animate-pulse"
+                          style={{ animationDelay: "150ms" }}
+                        ></span>
+                        <span
+                          className="inline-block w-1 h-3 bg-blue-500 rounded animate-pulse"
+                          style={{ animationDelay: "300ms" }}
+                        ></span>
+                      </div>
+                      <p className="text-xs text-blue-600 font-semibold animate-pulse">
+                        🎤 Listening...
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                      <p className="text-xs text-neutral-500">
+                        {isProcessing
+                          ? "Speaking (live)"
+                          : "Real-Time Transcript"}
+                      </p>
+                    </>
+                  )}
+                </div>
+                {isProcessing && !partialTranscript ? (
+                  <p className="text-sm text-neutral-500 italic">
+                    Capturing your voice...
+                  </p>
+                ) : (
+                  <p className="text-sm text-neutral-700 leading-relaxed">
+                    {partialTranscript || transcript}
+                  </p>
+                )}
+
+                {/* Sentiment Analysis Display */}
+                {sentiment && (
+                  <div className="mt-3 pt-3 border-t border-neutral-200">
+                    <p className="text-xs text-neutral-500 mb-2">
+                      {isFusedEmotion
+                        ? "🔀 Fused Emotion (Face + Voice + Text)"
+                        : "🎭 Sentiment Analysis (RoBERTa)"}
+                    </p>
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={`text-xl font-bold capitalize ${
+                          [
+                            "joy",
+                            "amusement",
+                            "excitement",
+                            "gratitude",
+                            "love",
+                            "optimism",
+                            "approval",
+                            "admiration",
+                            "caring",
+                            "pride",
+                            "relief",
+                          ].includes(sentiment.emotion)
+                            ? "text-green-600"
+                            : [
+                                  "anger",
+                                  "annoyance",
+                                  "disappointment",
+                                  "disapproval",
+                                  "disgust",
+                                  "embarrassment",
+                                  "fear",
+                                  "grief",
+                                  "nervousness",
+                                  "remorse",
+                                  "sadness",
+                                ].includes(sentiment.emotion)
+                              ? "text-red-600"
+                              : "text-yellow-600"
+                        }`}
+                      >
+                        {["joy", "amusement", "excitement"].includes(
+                          sentiment.emotion,
+                        )
+                          ? "😄"
+                          : ["anger", "annoyance"].includes(sentiment.emotion)
+                            ? "😠"
+                            : ["sadness", "grief", "disappointment"].includes(
+                                  sentiment.emotion,
+                                )
+                              ? "😞"
+                              : ["fear", "nervousness"].includes(
+                                    sentiment.emotion,
+                                  )
+                                ? "😰"
+                                : ["love", "caring"].includes(sentiment.emotion)
+                                  ? "🥰"
+                                  : ["surprise"].includes(sentiment.emotion)
+                                    ? "😲"
+                                    : ["confusion", "curiosity"].includes(
+                                          sentiment.emotion,
+                                        )
+                                      ? "🤔"
+                                      : "😐"}{" "}
+                        {sentiment.emotion}
+                      </span>
+                      <div className="flex-1">
+                        <div className="flex justify-between text-xs text-neutral-500 mb-1">
+                          <span>Confidence</span>
+                          <span>{sentiment.confidence}%</span>
+                        </div>
+                        <div className="w-full bg-neutral-200 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className={`h-full transition-all duration-300 ${
+                              [
+                                "joy",
+                                "amusement",
+                                "excitement",
+                                "gratitude",
+                                "love",
+                                "optimism",
+                                "approval",
+                                "admiration",
+                                "caring",
+                                "pride",
+                                "relief",
+                              ].includes(sentiment.emotion)
+                                ? "bg-green-500"
+                                : [
+                                      "anger",
+                                      "annoyance",
+                                      "disappointment",
+                                      "disapproval",
+                                      "disgust",
+                                      "embarrassment",
+                                      "fear",
+                                      "grief",
+                                      "nervousness",
+                                      "remorse",
+                                      "sadness",
+                                    ].includes(sentiment.emotion)
+                                  ? "bg-red-500"
+                                  : "bg-yellow-500"
+                            }`}
+                            style={{ width: `${sentiment.confidence}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Voice Emotion Detection Display (NEW!) */}
+                {voiceEmotion && (
+                  <div className="mt-3 pt-3 border-t border-neutral-200">
+                    <p className="text-xs text-neutral-500 mb-2">
+                      🎤 Voice Tone Analysis (Acoustic Features)
+                    </p>
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={`text-xl font-bold capitalize ${
+                          ["happy"].includes(voiceEmotion.emotion)
+                            ? "text-green-600"
+                            : ["angry", "fear"].includes(voiceEmotion.emotion)
+                              ? "text-red-600"
+                              : ["sad"].includes(voiceEmotion.emotion)
+                                ? "text-blue-600"
+                                : ["surprise"].includes(voiceEmotion.emotion)
+                                  ? "text-purple-600"
+                                  : "text-gray-600"
+                        }`}
+                      >
+                        {voiceEmotion.emotion === "happy"
+                          ? "😊"
+                          : voiceEmotion.emotion === "angry"
+                            ? "😡"
+                            : voiceEmotion.emotion === "sad"
+                              ? "😢"
+                              : voiceEmotion.emotion === "fear"
+                                ? "😨"
+                                : voiceEmotion.emotion === "surprise"
+                                  ? "😲"
+                                  : "😐"}{" "}
+                        {voiceEmotion.emotion}
+                      </span>
+                      <div className="flex-1">
+                        <div className="flex justify-between text-xs text-neutral-500 mb-1">
+                          <span>Voice Confidence</span>
+                          <span>
+                            {(voiceEmotion.confidence * 100).toFixed(0)}%
+                          </span>
+                        </div>
+                        <div className="w-full bg-neutral-200 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className={`h-full transition-all duration-300 ${
+                              ["happy"].includes(voiceEmotion.emotion)
+                                ? "bg-green-500"
+                                : ["angry", "fear"].includes(
+                                      voiceEmotion.emotion,
+                                    )
+                                  ? "bg-red-500"
+                                  : ["sad"].includes(voiceEmotion.emotion)
+                                    ? "bg-blue-500"
+                                    : ["surprise"].includes(
+                                          voiceEmotion.emotion,
+                                        )
+                                      ? "bg-purple-500"
+                                      : "bg-gray-500"
+                            }`}
+                            style={{
+                              width: `${voiceEmotion.confidence * 100}%`,
+                            }}
+                          />
+                        </div>
+                        {voiceEmotion.features && (
+                          <div className="mt-2 text-xs text-neutral-400 space-y-1">
+                            <div className="flex justify-between">
+                              <span>Pitch:</span>
+                              <span>
+                                {voiceEmotion.features.pitch_mean?.toFixed(0) ??
+                                  "0"}{" "}
+                                Hz
+                              </span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>Energy:</span>
+                              <span>
+                                {voiceEmotion.features.energy_mean !== undefined
+                                  ? (
+                                      voiceEmotion.features.energy_mean * 100
+                                    ).toFixed(1)
+                                  : "0.0"}
+                                %
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1037,15 +1428,19 @@ export default function VoiceCallDisplay({
                             <div className="flex justify-between">
                               <span>Pitch:</span>
                               <span>
-                                {voiceEmotion.features.pitch_mean.toFixed(0)} Hz
+                                {voiceEmotion.features.pitch_mean?.toFixed(0) ??
+                                  "0"}{" "}
+                                Hz
                               </span>
                             </div>
                             <div className="flex justify-between">
                               <span>Energy:</span>
                               <span>
-                                {(
-                                  voiceEmotion.features.energy_mean * 100
-                                ).toFixed(1)}
+                                {voiceEmotion.features.energy_mean !== undefined
+                                  ? (
+                                      voiceEmotion.features.energy_mean * 100
+                                    ).toFixed(1)
+                                  : "0.0"}
                                 %
                               </span>
                             </div>
@@ -1104,6 +1499,44 @@ export default function VoiceCallDisplay({
       {/* Bottom controls */}
       <div className="absolute bottom-0 left-0 right-0 z-20 bg-white/70 backdrop-blur-xl border-t border-neutral-200/80 shadow-lg p-8">
         <div className="flex justify-center items-center gap-4">
+          <button
+            onClick={handleForceProcess}
+            className="px-4 py-2 text-sm font-semibold rounded-lg bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200 transition-colors"
+            title="Finish your turn and process now"
+          >
+            Done Speaking
+          </button>
+
+          <button
+            onClick={() => enablePushToTalk(!isPushToTalkEnabled)}
+            className={`px-4 py-2 text-sm font-semibold rounded-lg border transition-colors ${
+              isPushToTalkEnabled
+                ? "bg-blue-100 text-blue-800 border-blue-300 hover:bg-blue-200"
+                : "bg-neutral-100 text-neutral-700 border-neutral-300 hover:bg-neutral-200"
+            }`}
+            title="Toggle push-to-talk mode"
+          >
+            {isPushToTalkEnabled ? "Push-to-Talk: On" : "Push-to-Talk: Off"}
+          </button>
+
+          {isPushToTalkEnabled && (
+            <button
+              onMouseDown={startHoldingToTalk}
+              onMouseUp={stopHoldingToTalk}
+              onMouseLeave={stopHoldingToTalk}
+              onTouchStart={startHoldingToTalk}
+              onTouchEnd={stopHoldingToTalk}
+              className={`px-4 py-2 text-sm font-semibold rounded-lg border transition-colors ${
+                isHoldingToTalk
+                  ? "bg-green-100 text-green-800 border-green-300"
+                  : "bg-neutral-100 text-neutral-700 border-neutral-300"
+              }`}
+              title="Hold while speaking"
+            >
+              {isHoldingToTalk ? "Talking..." : "Hold to Speak"}
+            </button>
+          )}
+
           {/* Mute button */}
           <button
             onClick={toggleMute}

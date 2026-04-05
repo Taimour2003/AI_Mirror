@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
 // import * as faceapi from "face-api.js";
 import * as faceapi from "@vladmandic/face-api";
 
@@ -44,6 +45,7 @@ export default function VideoDisplay({
   userProfilePictureUrl,
   onEndCall,
 }: VideoDisplayProps) {
+  const { data: session } = useSession();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -192,35 +194,46 @@ export default function VideoDisplay({
     isEndingCallRef.current = true;
     stopAllCallOutputs();
 
-    if (emotionHeartbeatRef.current) {
-      clearInterval(emotionHeartbeatRef.current);
-      emotionHeartbeatRef.current = null;
-    }
-    if (signallingHeartbeatRef.current) {
-      clearInterval(signallingHeartbeatRef.current);
-      signallingHeartbeatRef.current = null;
-    }
-
-    if (emotionWsRef.current) {
-      emotionWsRef.current.close();
-      emotionWsRef.current = null;
-    }
-    if (signallingWsRef.current) {
-      signallingWsRef.current.close();
-      signallingWsRef.current = null;
+    if (signallingWsRef.current?.readyState === WebSocket.OPEN) {
+      try {
+        signallingWsRef.current.send(JSON.stringify({ type: "end_call" }));
+      } catch (err) {
+        console.warn("⚠️ Failed to send end_call signal:", err);
+      }
     }
 
-    if (pcRef.current) {
-      pcRef.current.close();
-      pcRef.current = null;
-    }
+    // Give the end_call frame time to flush before tearing down sockets.
+    window.setTimeout(() => {
+      if (emotionHeartbeatRef.current) {
+        clearInterval(emotionHeartbeatRef.current);
+        emotionHeartbeatRef.current = null;
+      }
+      if (signallingHeartbeatRef.current) {
+        clearInterval(signallingHeartbeatRef.current);
+        signallingHeartbeatRef.current = null;
+      }
 
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
-      mediaStreamRef.current = null;
-    }
+      if (emotionWsRef.current) {
+        emotionWsRef.current.close();
+        emotionWsRef.current = null;
+      }
+      if (signallingWsRef.current) {
+        signallingWsRef.current.close();
+        signallingWsRef.current = null;
+      }
 
-    onEndCall();
+      if (pcRef.current) {
+        pcRef.current.close();
+        pcRef.current = null;
+      }
+
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+        mediaStreamRef.current = null;
+      }
+
+      onEndCall();
+    }, 600);
   };
 
   // Helper function to process queued ICE candidates
@@ -377,7 +390,8 @@ export default function VideoDisplay({
       if (!isMounted) return;
 
       try {
-        const WS_URL = `ws://127.0.0.1:8000/ws/emotion/`;
+        const userEmail = session?.user?.email ? encodeURIComponent(session.user.email) : "";
+        const WS_URL = `ws://127.0.0.1:8000/ws/emotion/?user_email=${userEmail}`;
         const socket = new WebSocket(WS_URL);
 
         socket.onopen = () => {
@@ -538,7 +552,10 @@ export default function VideoDisplay({
       if (!isMounted) return;
 
       try {
-        const WS_URL = `ws://127.0.0.1:8000/ws/signalling/`;
+        const wsProtocol = window.location.protocol === "https:" ? "wss" : "ws";
+        const wsHost = window.location.hostname;
+        const userEmail = session?.user?.email ? encodeURIComponent(session.user.email) : "";
+        const WS_URL = `${wsProtocol}://${wsHost}:8000/ws/signalling/?call_type=video&user_email=${userEmail}`;
         const socket = new WebSocket(WS_URL);
 
         socket.onopen = async () => {

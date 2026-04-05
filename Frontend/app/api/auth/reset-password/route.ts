@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
 import { pool } from "@/lib/db";
+
+const DJANGO_BACKEND_URL =
+  process.env.NEXT_PUBLIC_DJANGO_BACKEND_URL || "http://localhost:8000";
 
 export async function POST(req: Request) {
   try {
@@ -21,19 +23,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // Check if user exists
-    const userCheck = await pool.query(
-      "SELECT id FROM auth_user WHERE email = $1",
-      [email]
-    );
-
-    if (userCheck.rows.length === 0) {
-      return NextResponse.json(
-        { error: "User not found" },
-        { status: 404 }
-      );
-    }
-
     // Check if OTP was verified (security check)
     const otpCheck = await pool.query(
       `SELECT * FROM otp_verifications 
@@ -51,14 +40,23 @@ export async function POST(req: Request) {
       );
     }
 
-    // Hash new password
-    const hashedPassword = await bcrypt.hash(password, 10);
+    // Delegate hashing/storage to Django so password format matches Django auth.
+    const djangoResponse = await fetch(`${DJANGO_BACKEND_URL}/api/reset-password/`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ email, password }),
+    });
 
-    // Update password
-    await pool.query(
-      "UPDATE auth_user SET password = $1 WHERE email = $2",
-      [hashedPassword, email]
-    );
+    const djangoData = await djangoResponse.json().catch(() => ({}));
+
+    if (!djangoResponse.ok) {
+      return NextResponse.json(
+        { error: djangoData?.error || "Failed to reset password" },
+        { status: djangoResponse.status }
+      );
+    }
 
     // Delete used OTP records for this email
     await pool.query(
