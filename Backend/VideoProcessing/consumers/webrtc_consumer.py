@@ -10,7 +10,7 @@ import asyncio
 import logging
 import re
 import time
-from urllib import response
+from urllib.parse import parse_qs
 
 from aiortc import (
     RTCPeerConnection,
@@ -58,8 +58,9 @@ from asgiref.sync import sync_to_async
 
 
 @sync_to_async
-def get_or_create_video_session(user_id):
-    return Session.objects.create(user_id=user_id, session_type="video")
+def get_or_create_call_session(user_id, session_type="video"):
+    normalized_type = session_type if session_type in {"video", "voice"} else "video"
+    return Session.objects.create(user_id=user_id, session_type=normalized_type)
 
 
 # NOTE: SentimentModelLoader, GOEMOTIONS_LABELS and analyze_sentiment have been
@@ -68,7 +69,11 @@ def get_or_create_video_session(user_id):
 
 
 async def generate_ai_response(
-    session, user_id: int, user_text: str, emotion: str
+    session,
+    user_id: int,
+    user_text: str,
+    emotion: str,
+    input_type: str = "video",
 ) -> Dict[str, Any]:
     """
     Generate AI response using OpenRouter API with DeepSeek model.
@@ -90,7 +95,7 @@ async def generate_ai_response(
             role="user",
             content=user_text,
             emotion={"primary": emotion, "scores": {emotion: 1.0}},
-            input_type="video",
+            input_type=input_type,
         )
 
         history_msgs = await get_last_messages_async(str(session.id), limit=10)
@@ -146,7 +151,7 @@ async def generate_ai_response(
             role="assistant",
             content=ai_text,
             rag_used=rag_used,
-            input_type="video",
+            input_type=input_type,
         )
 
         return {"text": ai_text, "rag_used": rag_used}
@@ -784,7 +789,11 @@ class AudioProcessor(MediaStreamTrack):
                     None, analyze_text_emotion, text
                 )
                 llm_task = generate_ai_response(
-                    self.consumer.db_session, self.consumer.user_id, text, fused_emotion
+                    self.consumer.db_session,
+                    self.consumer.user_id,
+                    text,
+                    fused_emotion,
+                    input_type=getattr(self.consumer, "session_type", "video"),
                 )
                 llm_result = await llm_task
                 ai_response = llm_result.get("text", "")
@@ -880,28 +889,40 @@ class WebRTCConsumer(AsyncWebsocketConsumer):
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
         # Subscribe to face emotion broadcasts from EmotionConsumer
         await self.channel_layer.group_add("global_emotions", self.channel_name)
-        user = self.scope.get("user")
-        if user and user.is_authenticated:
-            self.user_id = user.id
-        else:
-            from django.contrib.auth import get_user_model
-            from django.db import connection
 
-            # Find the first valid user in the sync loop
-            def get_fallback_user():
-                User = get_user_model()
-                first_user = User.objects.first()
-                return first_user.id if first_user else 1
+        # Extract user email from query params
+        query_string = self.scope.get("query_string", b"").decode("utf-8")
+        query_params = parse_qs(query_string)
+        user_email = query_params.get("user_email", [None])[0]
 
-            import asgiref.sync
+        # Resolve user ID from email (same as REST API)
+        from textProcessing.views import _resolve_auth_uuid_from_email
+        import asgiref.sync
 
-            self.user_id = await asgiref.sync.sync_to_async(get_fallback_user)()
+        def resolve_user():
+            user_id = _resolve_auth_uuid_from_email(user_email)
+            if user_id:
+                return user_id
+            # Fallback to authenticated user
+            user = self.scope.get("user")
+            if user and user.is_authenticated:
+                return user.id
+            return None
 
-        self.db_session = await get_or_create_video_session(self.user_id)
+        self.user_id = await asgiref.sync.sync_to_async(resolve_user)()
+        if not self.user_id:
+            logger.error("❌ Unable to resolve user ID from WebSocket connection")
+            await self.close(code=4001)
+            return
+
+        requested_type = (query_params.get("call_type", ["video"])[0] or "video").lower()
+        self.session_type = requested_type if requested_type in {"video", "voice"} else "video"
+
+        self.db_session = await get_or_create_call_session(self.user_id, self.session_type)
 
         await self.accept()
         logger.info(
-            f"✅ WebRTC Consumer connected: {self.channel_name} - DB Session: {self.db_session.id}"
+            f"✅ WebRTC Consumer connected: {self.channel_name} - user={self.user_id} type={self.session_type} DB Session={self.db_session.id}"
         )
 
     async def disconnect(self, close_code):
@@ -955,6 +976,18 @@ class WebRTCConsumer(AsyncWebsocketConsumer):
                     >= self.audio_processor.min_frames
                 ):
                     asyncio.create_task(self.audio_processor.process_audio())
+                return
+
+            if msg_type == "end_call":
+                # End session immediately when user presses end call
+                logger.info("📞 End call received - ending session...")
+                if hasattr(self, "db_session") and self.db_session:
+                    try:
+                        await end_session_and_embed_async(self.db_session, self.user_id)
+                        logger.info(f"✅ Session {self.db_session.id} summarized and embedded.")
+                    except Exception as e:
+                        logger.error(f"❌ Failed to summarize session on end call: {e}")
+                await self.close()
                 return
 
             if msg_type == "offer":
