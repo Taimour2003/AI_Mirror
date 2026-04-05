@@ -1222,6 +1222,46 @@ export default function VideoDisplay({
 
             {/* Info Box */}
             <div className="p-5 bg-white/80 backdrop-blur-sm rounded-xl w-full border border-neutral-200 shadow-lg flex-shrink-0">
+              <p className="text-xs text-neutral-600 font-semibold mb-2 uppercase tracking-widest">
+                🎛️ Voice Controls
+              </p>
+              <div className="flex flex-wrap items-center gap-2 mb-3 pb-2 border-b border-neutral-200/70">
+                <button
+                  onClick={handleForceProcess}
+                  className="px-3 py-2 text-xs font-semibold rounded-lg bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200 transition-colors"
+                >
+                  Done Speaking
+                </button>
+                <button
+                  onClick={() => enablePushToTalk(!isPushToTalkEnabled)}
+                  className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors ${
+                    isPushToTalkEnabled
+                      ? "bg-blue-100 text-blue-800 border-blue-300 hover:bg-blue-200"
+                      : "bg-neutral-100 text-neutral-700 border-neutral-300 hover:bg-neutral-200"
+                  }`}
+                >
+                  {isPushToTalkEnabled
+                    ? "Push-to-Talk: On"
+                    : "Push-to-Talk: Off"}
+                </button>
+                {isPushToTalkEnabled && (
+                  <button
+                    onMouseDown={startHoldingToTalk}
+                    onMouseUp={stopHoldingToTalk}
+                    onMouseLeave={stopHoldingToTalk}
+                    onTouchStart={startHoldingToTalk}
+                    onTouchEnd={stopHoldingToTalk}
+                    className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors ${
+                      isHoldingToTalk
+                        ? "bg-green-100 text-green-800 border-green-300"
+                        : "bg-neutral-100 text-neutral-700 border-neutral-300"
+                    }`}
+                  >
+                    {isHoldingToTalk ? "🎙️ Talking..." : "Hold to Speak"}
+                  </button>
+                )}
+              </div>
+
               <p className="text-xs text-neutral-600 font-semibold mb-3 uppercase tracking-widest">
                 ⚡ Real-Time Status
               </p>
@@ -1264,48 +1304,6 @@ export default function VideoDisplay({
                     Real-Time ⚡
                   </span>
                 </p>
-
-                <div className="pt-2 border-t border-neutral-200/70 mt-3">
-                  <p className="text-xs text-neutral-600 font-semibold mb-2 uppercase tracking-widest">
-                    🎛️ Voice Controls
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={handleForceProcess}
-                      className="px-3 py-2 text-xs font-semibold rounded-lg bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200 transition-colors"
-                    >
-                      Done Speaking
-                    </button>
-                    <button
-                      onClick={() => enablePushToTalk(!isPushToTalkEnabled)}
-                      className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors ${
-                        isPushToTalkEnabled
-                          ? "bg-blue-100 text-blue-800 border-blue-300 hover:bg-blue-200"
-                          : "bg-neutral-100 text-neutral-700 border-neutral-300 hover:bg-neutral-200"
-                      }`}
-                    >
-                      {isPushToTalkEnabled
-                        ? "Push-to-Talk: On"
-                        : "Push-to-Talk: Off"}
-                    </button>
-                    {isPushToTalkEnabled && (
-                      <button
-                        onMouseDown={startHoldingToTalk}
-                        onMouseUp={stopHoldingToTalk}
-                        onMouseLeave={stopHoldingToTalk}
-                        onTouchStart={startHoldingToTalk}
-                        onTouchEnd={stopHoldingToTalk}
-                        className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors ${
-                          isHoldingToTalk
-                            ? "bg-green-100 text-green-800 border-green-300"
-                            : "bg-neutral-100 text-neutral-700 border-neutral-300"
-                        }`}
-                      >
-                        {isHoldingToTalk ? "🎙️ Talking..." : "Hold to Speak"}
-                      </button>
-                    )}
-                  </div>
-                </div>
               </div>
             </div>
 
